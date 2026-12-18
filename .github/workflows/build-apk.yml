@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { echo '```'; grep -nE "^e: |error:|What went wrong|FAILED|Caused by|Could not|not found|Unresolved" build.log | head -40 | cut -c1-400; echo '...'; tail -25 build.log | cut -c1-400; echo '```'; } > summary.md
+          { echo '```'; grep -E "^e: " build.log | sed -E 's#file:///home/runner/work/open-jarvis/open-jarvis/app/src/main/java/com/openjarvis/##' | sort -u | head -300 | cut -c1-260; echo '```'; } > summary.md
           gh api repos/${{ github.repository }}/commits/${{ github.sha }}/comments -f body="$(cat summary.md)"
 
       - uses: actions/upload-artifact@v4
