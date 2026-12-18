@@ -11,13 +11,15 @@ class AIAppInteractor(private val context: Context) {
     private val workingMemory = TaskWorkingMemory()
     
     fun openAIApp(meta: AIAppMeta): Boolean {
-        return JarvisAccessibilityService.instance?.openAppByPackage(meta.packageName) ?: false
+        val svc = JarvisAccessibilityService.instance ?: return false
+        svc.openAppByPackage(meta.packageName)
+        return true
     }
     
     fun clearContext() {
         try {
             JarvisAccessibilityService.instance?.pressBack()
-            delay(300)
+            Thread.sleep(300)
         } catch (e: Exception) { }
     }
     

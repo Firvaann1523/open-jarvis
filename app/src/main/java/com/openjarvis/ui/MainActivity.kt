@@ -3,6 +3,8 @@ package com.openjarvis.ui
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
