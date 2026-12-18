@@ -33,6 +33,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
+import kotlinx.coroutines.launch
 import com.openjarvis.ui.theme.VoidColor
 
 @Composable
@@ -41,22 +42,50 @@ fun SettingsScreen(
     onSaveProvider: (String, String, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedProvider by remember { mutableStateOf("Groq") }
-    var baseUrl by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("llama-3.1-70b-versatile") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { com.openjarvis.settings.AppSettings(ctx) }
+    var refresh by remember { mutableStateOf(0) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val a11yOn = remember(refresh) { com.openjarvis.settings.AppSettings.isAccessibilityOn(ctx) }
+    val overlayOn = remember(refresh) { com.openjarvis.settings.AppSettings.isOverlayOn(ctx) }
+    val micOn = remember(refresh) {
+        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { refresh++ }
+    var selectedProvider by remember { mutableStateOf(store.provider) }
+    var baseUrl by remember { mutableStateOf(store.baseUrlFor(store.provider)) }
+    var apiKey by remember { mutableStateOf(store.apiKeyFor(store.provider)) }
+    var model by remember { mutableStateOf(store.modelFor(store.provider)) }
     var showBaseUrlField by remember { mutableStateOf(false) }
     var showProvidersDropdown by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
     var lastSaved by remember { mutableStateOf(0L) }
     var savedVisible by remember { mutableStateOf(false) }
-    var voiceEnabled by remember { mutableStateOf(false) }
-    var speakResults by remember { mutableStateOf(true) }
+    var voiceEnabled by remember { mutableStateOf(store.voiceEnabled) }
+    var speakResults by remember { mutableStateOf(store.speakResults) }
     var speechRate by remember { mutableStateOf(1.05f) }
-    var sttMode by remember { mutableStateOf("Push to Talk") }
+    var sttMode by remember { mutableStateOf(if (store.sttModeName == "AUTO_VAD") "Auto (VAD)" else "Push to Talk") }
     
     LaunchedEffect(selectedProvider) {
-        showBaseUrlField = selectedProvider == "Custom"
+        showBaseUrlField = selectedProvider == "Custom" || selectedProvider == "Ollama (Local)"
+    }
+    LaunchedEffect(selectedProvider, baseUrl, apiKey, model) {
+        store.saveProvider(selectedProvider, baseUrl, apiKey, model)
+    }
+    LaunchedEffect(voiceEnabled, speakResults, sttMode) {
+        store.voiceEnabled = voiceEnabled
+        store.speakResults = speakResults
+        store.sttModeName = if (sttMode == "Push to Talk") "PUSH_TO_TALK" else "AUTO_VAD"
     }
     
     val scrollState = rememberScrollState()
@@ -89,6 +118,9 @@ fun SettingsScreen(
                     onToggle = { showProvidersDropdown = !showProvidersDropdown },
                     onSelect = { provider ->
                         selectedProvider = provider
+                        apiKey = store.apiKeyFor(provider)
+                        model = store.modelFor(provider)
+                        baseUrl = store.baseUrlFor(provider)
                         showProvidersDropdown = false
                     }
                 )
@@ -132,10 +164,12 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 TestConnectionButton(
+                    provider = selectedProvider,
                     apiKey = apiKey,
                     baseUrl = baseUrl,
                     model = model,
                     onSave = { name, url, key, mdl ->
+                        store.saveProvider(name, url, key, mdl)
                         onSaveProvider(name, url, key, mdl)
                         lastSaved = System.currentTimeMillis()
                         savedVisible = true
@@ -279,14 +313,39 @@ fun SettingsScreen(
                 
                 PermissionRow(
                     title = "Accesibilidad",
-                    subtitle = "Requerido — Toca para activar"
+                    subtitle = if (a11yOn) "Activado" else "Requerido — Toca para activar",
+                    granted = a11yOn,
+                    onClick = {
+                        ctx.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 PermissionRow(
                     title = "Superposición",
-                    subtitle = "Requerido — Toca para activar"
+                    subtitle = if (overlayOn) "Activado" else "Requerido — Toca para activar",
+                    granted = overlayOn,
+                    onClick = {
+                        ctx.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${ctx.packageName}")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                PermissionRow(
+                    title = "Micrófono",
+                    subtitle = if (micOn) "Activado" else "Requerido para hablar — Toca para activar",
+                    granted = micOn,
+                    onClick = { micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))
@@ -576,12 +635,15 @@ fun FloatingLabelTextField(
 
 @Composable
 private fun TestConnectionButton(
+    provider: String,
     apiKey: String,
     baseUrl: String,
     model: String,
     onSave: (String, String, String, String) -> Unit
 ) {
     var testState by remember { mutableStateOf<TestState>(TestState.Idle) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     
     val borderColor by animateColorAsState(
         targetValue = when (testState) {
@@ -603,8 +665,20 @@ private fun TestConnectionButton(
     
     OutlinedButton(
         onClick = {
-            onSave("Groq", baseUrl, apiKey, model)
-            testState = TestState.Success(150)
+            onSave(provider, baseUrl, apiKey, model)
+            testState = TestState.Loading
+            scope.launch {
+                val t0 = System.currentTimeMillis()
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        UniversalAdapter(ctx).complete("Responde solo con OK.", "ping")
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                }
+                testState = if (r.isSuccess) TestState.Success(System.currentTimeMillis() - t0)
+                else TestState.Error(r.exceptionOrNull()?.message ?: "error")
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -626,7 +700,7 @@ private fun TestConnectionButton(
                 Text("Conectado — ${state.ms}ms")
             }
             is TestState.Error -> {
-                Text("Falló — revisa la clave")
+                Text("Falló — ${state.message.take(60)}")
             }
         }
     }
@@ -712,14 +786,18 @@ private fun SettingsToggleRow(
 @Composable
 private fun PermissionRow(
     title: String,
-    subtitle: String
+    subtitle: String,
+    granted: Boolean,
+    onClick: () -> Unit
 ) {
-    val isGranted by remember { mutableStateOf(false) }
+    val isGranted = granted
+    val stateColor = if (isGranted) VoidColor.Green else VoidColor.Red
     
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp),
+            .height(64.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = VoidColor.Void900,
         border = BorderStroke(1.dp, VoidColor.BorderSubtle)
@@ -734,13 +812,13 @@ private fun PermissionRow(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(VoidColor.Red.copy(alpha = 0.12f)),
+                    .background(stateColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = VoidColor.Red,
+                    tint = stateColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -763,7 +841,7 @@ private fun PermissionRow(
                         fontFamily = FontFamily.Default,
                         fontWeight = FontWeight(400),
                         fontSize = 11.sp,
-                        color = VoidColor.Red
+                        color = stateColor
                     )
                 )
             }
@@ -771,7 +849,7 @@ private fun PermissionRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = VoidColor.Red
+                tint = stateColor
             )
         }
     }

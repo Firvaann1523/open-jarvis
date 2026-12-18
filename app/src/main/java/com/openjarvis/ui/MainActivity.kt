@@ -3,6 +3,7 @@ package com.openjarvis.ui
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import com.openjarvis.voice.VoiceManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.unit.dp
 import android.provider.Settings
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     
     private lateinit var graphifyRepo: GraphifyRepository
     private lateinit var agentCore: AgentCore
+    private lateinit var voiceManager: VoiceManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,35 +40,16 @@ class MainActivity : ComponentActivity() {
         graphifyRepo = GraphifyRepository(this)
         agentCore = AgentCore(this)
         
+        voiceManager = VoiceManager(this)
+        
         setContent {
             OpenJarvisTheme {
-                val context = LocalContext.current
-                var recentTasks by remember { mutableStateOf<List<TaskNode>>(emptyList()) }
-                
-                LaunchedEffect(Unit) {
-                    recentTasks = graphifyRepo.getRecentTasks(10)
-                }
-                
-                val accessibilityEnabled = isAccessibilityServiceEnabled()
-                val overlayEnabled = Settings.canDrawOverlays(this)
-                
-                val agentState by agentCore.state.collectAsState()
-                
-                if (!accessibilityEnabled || !overlayEnabled) {
-                    PermissionScreen(
-                        accessibilityEnabled = accessibilityEnabled,
-                        overlayEnabled = overlayEnabled,
-                        onEnableAccessibility = { startAccessibilitySettings() },
-                        onEnableOverlay = { startOverlaySettings() }
-                    )
-                } else {
-                    DashboardScreen(
-                        onStartOverlay = { startOverlayService() },
-                        onOpenSettings = { openSettings() },
-                        graphifyRepo = graphifyRepo,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                MainScaffold(
+                    agentCore = agentCore,
+                    voiceManager = voiceManager,
+                    graphifyRepo = graphifyRepo,
+                    onStartOverlay = { startOverlayService() }
+                )
             }
         }
     }

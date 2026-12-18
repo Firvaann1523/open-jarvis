@@ -106,10 +106,6 @@ fun DashboardScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
         
-        BottomNavBar(
-            onSettingsClick = onOpenSettings,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
     }
 }
 
