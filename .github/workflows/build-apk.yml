@@ -37,6 +37,14 @@ jobs:
           { echo '```'; grep -E "^e: " build.log | sed -E 's#file:///home/runner/work/open-jarvis/open-jarvis/app/src/main/java/com/openjarvis/##' | sort -u | head -700 | cut -c1-260; echo '```'; } > summary.md
           gh api repos/${{ github.repository }}/commits/${{ github.sha }}/comments -f body="$(cat summary.md)"
 
+      - name: Publish release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk open-jarvis-debug.apk
+          gh release create "build-${{ github.run_number }}" open-jarvis-debug.apk --repo ${{ github.repository }} --title "Open Jarvis debug build ${{ github.run_number }}" --notes "Debug APK compilado en GitHub Actions"
+
       - uses: actions/upload-artifact@v4
         with:
           name: open-jarvis-debug-apk
