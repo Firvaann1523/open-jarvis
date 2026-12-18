@@ -46,7 +46,7 @@ fun MemoryInsightCard(
             modifier = Modifier.padding(16.dp)
         ) {
             Text(
-                text = "MEMORY INSIGHTS",
+                text = "MEMORIA",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(600),
@@ -63,22 +63,22 @@ fun MemoryInsightCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 InsightItem(
-                    label = "Patterns",
+                    label = "Patrones",
                     value = patternCount.toString(),
                     modifier = Modifier.weight(1f)
                 )
                 InsightItem(
-                    label = "Top App",
+                    label = "App principal",
                     value = topApp?.label ?: "-",
                     modifier = Modifier.weight(1f)
                 )
                 InsightItem(
-                    label = "Contact",
+                    label = "Contacto",
                     value = topContact?.name ?: "-",
                     modifier = Modifier.weight(1f)
                 )
                 InsightItem(
-                    label = "Provider",
+                    label = "Proveedor",
                     value = topProvider?.providerName ?: "-",
                     modifier = Modifier.weight(1f)
                 )

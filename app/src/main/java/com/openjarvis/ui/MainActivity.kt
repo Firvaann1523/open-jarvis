@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
     
     private fun startOverlayService() {
         startService(Intent(this, OverlayService::class.java))
-        Toast.makeText(this, "Jarvis is active", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Jarvis está activo", Toast.LENGTH_SHORT).show()
     }
     
     private fun openSettings() {
@@ -119,7 +119,7 @@ fun PermissionScreen(
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
         androidx.compose.material3.Text(
-            text = "Permission Required",
+            text = "Permiso requerido",
             style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
             color = onSurfaceColor
         )
@@ -127,7 +127,7 @@ fun PermissionScreen(
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
         
         androidx.compose.material3.Text(
-            text = "Open Jarvis needs accessibility and overlay permissions to control your device.",
+            text = "Open Jarvis necesita permisos de accesibilidad y de superposición para controlar tu dispositivo.",
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = onSurfaceVariantColor,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -140,7 +140,7 @@ fun PermissionScreen(
                 onClick = onEnableAccessibility,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                androidx.compose.material3.Text("Enable Accessibility Service")
+                androidx.compose.material3.Text("Activar servicio de accesibilidad")
             }
             
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
@@ -151,13 +151,13 @@ fun PermissionScreen(
                 onClick = onEnableOverlay,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                androidx.compose.material3.Text("Enable Overlay Permission")
+                androidx.compose.material3.Text("Activar permiso de superposición")
             }
         }
         
         if (accessibilityEnabled && overlayEnabled) {
             androidx.compose.material3.Text(
-                text = "Jarvis is active",
+                text = "Jarvis está activo",
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                 color = primaryColor
             )

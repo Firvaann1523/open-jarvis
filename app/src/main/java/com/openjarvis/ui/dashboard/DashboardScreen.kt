@@ -153,7 +153,7 @@ private fun HeroSection(isSystemActive: Boolean) {
             border = androidx.compose.foundation.BorderStroke(1.dp, VoidColor.BorderGlow)
         ) {
             Text(
-                text = "AI AGENT v0.1",
+                text = "AGENTE DE IA v0.1",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(500),
@@ -192,7 +192,7 @@ private fun HeroSection(isSystemActive: Boolean) {
         )
         
         Text(
-            text = "Your device. Your commands.",
+            text = "Tu dispositivo. Tus comandos.",
             style = TextStyle(
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight(400),
@@ -259,7 +259,7 @@ private fun StatusBadge(isActive: Boolean) {
             Spacer(modifier = Modifier.width(8.dp))
             
             Text(
-                text = if (isActive) "System Active" else "Tap to Activate",
+                text = if (isActive) "Sistema activo" else "Toca para activar",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(500),
@@ -286,17 +286,17 @@ private fun StatsRow(tasks: List<TaskNode>, alpha: Float) {
         ) {
             StatCard(
                 count = animatedCount,
-                label = "Tasks Done",
+                label = "Tareas hechas",
                 modifier = Modifier.weight(1f)
             )
             StatCard(
                 count = 0,
-                label = "Apps Used",
+                label = "Apps usadas",
                 modifier = Modifier.weight(1f)
             )
             StatCard(
                 count = 0,
-                label = "Patterns",
+                label = "Patrones",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -345,7 +345,7 @@ private fun RecentTasksSection(tasks: List<TaskNode>, alpha: Float) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "RECENT TASKS",
+                text = "TAREAS RECIENTES",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(600),
@@ -355,7 +355,7 @@ private fun RecentTasksSection(tasks: List<TaskNode>, alpha: Float) {
                 )
             )
             Text(
-                text = "see all →",
+                text = "ver todo →",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(500),
@@ -369,7 +369,7 @@ private fun RecentTasksSection(tasks: List<TaskNode>, alpha: Float) {
         
         if (tasks.isEmpty()) {
             Text(
-                text = "No tasks yet. Try opening an app!",
+                text = "Aún no hay tareas. ¡Prueba abrir una app!",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(400),
@@ -449,7 +449,7 @@ private fun TaskCard(task: TaskNode) {
                     Spacer(modifier = Modifier.width(8.dp))
                     
                     Text(
-                        text = "System App",
+                        text = "App del sistema",
                         style = TextStyle(
                             fontFamily = FontFamily.Default,
                             fontSize = 11.sp,
@@ -464,7 +464,7 @@ private fun TaskCard(task: TaskNode) {
                         color = VoidColor.Green.copy(alpha = 0.12f)
                     ) {
                         Text(
-                            text = if (isSuccess) "done" else "failed",
+                            text = if (isSuccess) "hecho" else "falló",
                             style = TextStyle(
                                 fontFamily = FontFamily.Default,
                                 fontWeight = FontWeight(500),
@@ -510,7 +510,7 @@ private fun AppInitialBadge(label: String) {
 private fun QuickAppsSection(apps: List<AppNode>, alpha: Float) {
     Column(modifier = Modifier.alpha(alpha)) {
         Text(
-            text = "QUICK APPS",
+            text = "APPS RÁPIDAS",
             style = TextStyle(
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight(600),
@@ -590,11 +590,11 @@ private fun BottomNavBar(
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                val items = listOf("Home", "Tasks", "Settings")
+                val items = listOf("Inicio", "Tareas", "Ajustes")
                 
                 items.forEachIndexed { index, item ->
-                    val isSelected = item == "Home" || item == "Tasks"
-                    val isSettings = item == "Settings"
+                    val isSelected = item == "Inicio" || item == "Tareas"
+                    val isSettings = item == "Ajustes"
                     
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -612,7 +612,7 @@ private fun BottomNavBar(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = if (item == "Home") Icons.Filled.Task else Icons.Filled.Task,
+                                        imageVector = if (item == "Inicio") Icons.Filled.Task else Icons.Filled.Task,
                                         contentDescription = item,
                                         tint = VoidColor.Violet,
                                         modifier = Modifier.size(22.dp)
@@ -638,7 +638,7 @@ private fun formatRelativeTime(timestamp: Long): String {
     val diff = System.currentTimeMillis() - timestamp
     val minutes = diff / 60000
     return when {
-        minutes < 1 -> "now"
+        minutes < 1 -> "ahora"
         minutes < 60 -> "${minutes}m"
         else -> "${minutes / 60}h"
     }

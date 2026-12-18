@@ -69,7 +69,7 @@ fun FloatingOverlayWidget(
     LaunchedEffect(isExpanded) {
         if (isExpanded && !hasAnimatedOnce) {
             hasAnimatedOnce = true
-            val full = "command..."
+            val full = "comando..."
             for (char in full) {
                 placeholderText += char
                 delay(30)
@@ -306,7 +306,7 @@ private fun ExpandedOverlay(
                     IconButton(onClick = onCollapse) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Collapse",
+                            contentDescription = "Contraer",
                             tint = VoidColor.TextDisabled
                         )
                     }
@@ -410,9 +410,9 @@ private fun StatusLine(state: AgentState, stepText: String) {
     ) {
         Text(
             text = when (state) {
-                is AgentState.Idle -> "_ ready for command"
+                is AgentState.Idle -> "_ listo para recibir órdenes"
                 is AgentState.Running -> "◉ $stepText"
-                is AgentState.Done -> "✓ done in ${stepText}"
+                is AgentState.Done -> "✓ listo en ${stepText}"
                 is AgentState.Error -> "✗ $stepText"
                 else -> ""
             },
@@ -507,7 +507,7 @@ private fun InputRowWithVoice(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.Mic,
-                        contentDescription = "Voice input",
+                        contentDescription = "Entrada de voz",
                         tint = Color.White,
                         modifier = Modifier
                             .padding(8.dp)
@@ -576,7 +576,7 @@ private fun InputRowWithVoice(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowUp,
-                    contentDescription = "Send",
+                    contentDescription = "Enviar",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
@@ -658,7 +658,7 @@ private fun formatRelativeTime(timestamp: Long): String {
     val diff = System.currentTimeMillis() - timestamp
     val minutes = diff / 60000
     return when {
-        minutes < 1 -> "now"
+        minutes < 1 -> "ahora"
         minutes < 60 -> "${minutes}m"
         else -> "${minutes / 60}h"
     }

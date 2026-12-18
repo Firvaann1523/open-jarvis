@@ -179,6 +179,7 @@ class PromptEngine(private val context: Context) {
 
 object IntentAnalyzer {
     private val systemPrompt = """
+The user speaks Spanish: understand commands written in Spanish. Keep JSON keys and action names exactly as specified (in English), but write any human-readable message text in Spanish.
 You are an intent analyzer for an Android AI agent.
 Analyze the user's prompt and extract:
 1. What they ultimately want to achieve (goal)

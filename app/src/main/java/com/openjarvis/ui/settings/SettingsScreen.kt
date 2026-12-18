@@ -79,7 +79,7 @@ fun SettingsScreen(
                     .verticalScroll(scrollState)
                     .padding(horizontal = 24.dp, vertical = 16.dp)
             ) {
-                SectionLabel("AI PROVIDER")
+                SectionLabel("PROVEEDOR DE IA")
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
@@ -98,7 +98,7 @@ fun SettingsScreen(
                 FloatingLabelTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = "Base URL",
+                    label = "URL base",
                     isFocused = showBaseUrlField,
                     visible = showBaseUrlField
                 )
@@ -106,7 +106,7 @@ fun SettingsScreen(
                 FloatingLabelTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
-                    label = "API Key",
+                    label = "Clave API",
                     isFocused = false,
                     isPassword = !showPassword,
                     onTogglePassword = { showPassword = !showPassword }
@@ -115,12 +115,12 @@ fun SettingsScreen(
                 FloatingLabelTextField(
                     value = model,
                     onValueChange = { model = it },
-                    label = "Model",
+                    label = "Modelo",
                     isFocused = false
                 )
                 
                 Text(
-                    text = "Works with any OpenAI-compatible API",
+                    text = "Funciona con cualquier API compatible con OpenAI",
                     style = TextStyle(
                         fontFamily = FontFamily.Default,
                         fontWeight = FontWeight(400),
@@ -144,13 +144,13 @@ fun SettingsScreen(
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
-                SectionLabel("VOICE")
+                SectionLabel("VOZ")
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 SettingsToggleRow(
-                    title = "Voice Assistant",
-                    subtitle = "Push to Talk · VAD supported",
+                    title = "Asistente de voz",
+                    subtitle = "Pulsar para hablar · Compatible con VAD",
                     enabled = voiceEnabled,
                     onToggle = { voiceEnabled = !voiceEnabled }
                 )
@@ -159,8 +159,8 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     SettingsToggleRow(
-                        title = "Speak Results",
-                        subtitle = "Jarvis reads results aloud",
+                        title = "Leer resultados",
+                        subtitle = "Jarvis lee los resultados en voz alta",
                         enabled = speakResults,
                         onToggle = { speakResults = !speakResults }
                     )
@@ -185,7 +185,7 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "STT Mode",
+                                    text = "Modo de dictado",
                                     style = TextStyle(
                                         fontFamily = FontFamily.Default,
                                         fontWeight = FontWeight(500),
@@ -195,9 +195,9 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     text = if (sttMode == "Push to Talk") 
-                                        "Hold mic to record, release to send" 
+                                        "Mantén el micrófono para grabar, suelta para enviar" 
                                     else 
-                                        "Tap to record, auto-sends on silence",
+                                        "Toca para grabar, se envía solo al detectar silencio",
                                     style = TextStyle(
                                         fontFamily = FontFamily.Default,
                                         fontWeight = FontWeight(400),
@@ -207,7 +207,7 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = sttMode,
+                                text = if (sttMode == "Push to Talk") "Pulsar para hablar" else "Automático (VAD)",
                                 style = TextStyle(
                                     fontFamily = FontFamily.Default,
                                     fontWeight = FontWeight(500),
@@ -240,7 +240,7 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Speech Recognition",
+                                    text = "Reconocimiento de voz",
                                     style = TextStyle(
                                         fontFamily = FontFamily.Default,
                                         fontWeight = FontWeight(500),
@@ -249,7 +249,7 @@ fun SettingsScreen(
                                     )
                                 )
                                 Text(
-                                    text = "Google Speech · Online",
+                                    text = "Google Speech · En línea",
                                     style = TextStyle(
                                         fontFamily = FontFamily.Default,
                                         fontWeight = FontWeight(400),
@@ -259,7 +259,7 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = "Ready",
+                                text = "Listo",
                                 style = TextStyle(
                                     fontFamily = FontFamily.Default,
                                     fontWeight = FontWeight(500),
@@ -273,25 +273,25 @@ fun SettingsScreen(
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
-                SectionLabel("PERMISSIONS")
+                SectionLabel("PERMISOS")
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 PermissionRow(
-                    title = "Accessibility",
-                    subtitle = "Required — Tap to enable"
+                    title = "Accesibilidad",
+                    subtitle = "Requerido — Toca para activar"
                 )
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 PermissionRow(
-                    title = "Overlay",
-                    subtitle = "Required — Tap to enable"
+                    title = "Superposición",
+                    subtitle = "Requerido — Toca para activar"
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
-                SectionLabel("ABOUT")
+                SectionLabel("ACERCA DE")
                 
                 Spacer(modifier = Modifier.height(12.dp))
                 
@@ -324,13 +324,13 @@ private fun SettingsHeader(onNavigateBack: () -> Unit) {
         IconButton(onClick = onNavigateBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Back",
+                contentDescription = "Atrás",
                 tint = VoidColor.TextSecondary
             )
         }
         
         Text(
-            text = "Settings",
+            text = "Ajustes",
             style = TextStyle(
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight(600),
@@ -614,7 +614,7 @@ private fun TestConnectionButton(
         )
     ) {
         when (val state = testState) {
-            is TestState.Idle -> Text("Test Connection")
+            is TestState.Idle -> Text("Probar conexión")
             is TestState.Loading -> CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
@@ -623,10 +623,10 @@ private fun TestConnectionButton(
             is TestState.Success -> {
                 Icon(Icons.Default.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Connected — ${state.ms}ms")
+                Text("Conectado — ${state.ms}ms")
             }
             is TestState.Error -> {
-                Text("Failed — check key")
+                Text("Falló — revisa la clave")
             }
         }
     }
@@ -786,15 +786,15 @@ private fun AboutSection() {
         border = BorderStroke(1.dp, VoidColor.BorderSubtle)
     ) {
         Column {
-            AboutRow(title = "Version", value = "M1.0 (build 1)")
+            AboutRow(title = "Versión", value = "M1.0 (build 1)")
             Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
-            AboutRow(title = "License", value = "MIT Open Source")
+            AboutRow(title = "Licencia", value = "Código abierto MIT")
             Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
             AboutRow(title = "GitHub", value = "tokenarc/open-jarvis", isLink = true)
             Divider(thickness = 1.dp, color = VoidColor.BorderSubtle)
             
             Text(
-                text = "Built on Android · From Termux with love",
+                text = "Hecho en Android · Desde Termux con cariño",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(400),
@@ -868,7 +868,7 @@ private fun SavedToast(
             border = BorderStroke(1.dp, VoidColor.Green.copy(alpha = 0.25f))
         ) {
             Text(
-                text = "✓ saved",
+                text = "✓ guardado",
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(500),

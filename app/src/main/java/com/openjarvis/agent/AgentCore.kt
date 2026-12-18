@@ -42,6 +42,7 @@ class AgentCore(private val context: Context) {
     val state: StateFlow<AgentState> = _state
 
     private val systemPrompt = """
+The user speaks Spanish: understand commands written in Spanish. Keep JSON keys and action names exactly as specified (in English), but write any human-readable message text in Spanish.
 You are Open Jarvis — an Android device control AI agent.
 The user gives you a cleanCommand in natural language.
 You must respond with ONLY a valid JSON array of actions. No explanation. No markdown fences. No preamble. Pure JSON array only.
@@ -95,7 +96,7 @@ fun executeTask(cleanCommand: String) {
                             return@withLock
                         }
                         is PromptSanitizer.SanitizeResult.Suspicious -> {
-                            _state.value = AgentState.Running("analyzing...")
+                            _state.value = AgentState.Running("analizando...")
                         }
                         is PromptSanitizer.SanitizeResult.Clean -> { }
                     }
@@ -106,17 +107,17 @@ fun executeTask(cleanCommand: String) {
                         else -> cleanCommand
                     }
                     
-                    _state.value = AgentState.Running("analyzing task...")
+                    _state.value = AgentState.Running("analizando tarea...")
                 
                 val plan = taskRouter.analyze(cleanCommand)
                 
-                _state.value = AgentState.Running("reading screen...")
+                _state.value = AgentState.Running("leyendo pantalla...")
                 
                 val screenText = withContext(Dispatchers.IO) {
                     screenReader.extractAllText()
                 }
                 
-                _state.value = AgentState.Running("getting context...")
+                _state.value = AgentState.Running("obteniendo contexto...")
                 
                 val memoryContext = graphifyRepo.buildMemoryContext(cleanCommand)
                 
@@ -126,7 +127,7 @@ fun executeTask(cleanCommand: String) {
                     .replace("{AI_APPS}", getInstalledAIApps())
                     .replace("{GRAPHIFY_CONTEXT}", if (memoryContext.isBlank()) "No recent tasks" else memoryContext)
                 
-                _state.value = AgentState.Running("thinking...")
+                _state.value = AgentState.Running("pensando...")
                 
                 val startTime = System.currentTimeMillis()
                 
@@ -137,7 +138,7 @@ fun executeTask(cleanCommand: String) {
                         
                         val validation = LLMResponseValidator.validate(rawJson)
                         val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
-                            _state.value = AgentState.Error("Invalid response: ${validation.errors.first()}")
+                            _state.value = AgentState.Error("Respuesta no válida: ${validation.errors.first()}")
                             graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
                             return@fold
                         } else {
@@ -154,12 +155,12 @@ fun executeTask(cleanCommand: String) {
                             }
                         
                         if (actions == null) {
-                            _state.value = AgentState.Error("Could not parse AI response")
+                            _state.value = AgentState.Error("No se pudo interpretar la respuesta de la IA")
                             graphifyRepo.logTask(cleanCommand, "failed: parse error", "", 0)
                             return@fold
                         }
                         
-                        _state.value = AgentState.Running("executing ${actions.size} actions...")
+                        _state.value = AgentState.Running("ejecutando ${actions.size} acciones...")
                         
                         executeActions(actions)
                         
@@ -172,7 +173,7 @@ fun executeTask(cleanCommand: String) {
                         
                         analysisEngine.analyzeLastTask()
                         
-                        _state.value = AgentState.Done("done in ${latency}ms")
+                        _state.value = AgentState.Done("${latency}ms")
                     },
                     onFailure = { error ->
                         val msg = when {
@@ -180,14 +181,14 @@ fun executeTask(cleanCommand: String) {
                             error.message?.contains("429") == true -> "Rate limited — wait a moment"
                             error.message?.contains("timeout") == true -> "Request timed out"
                             error.message?.contains("Unable to resolve") == true -> "Network error — check connection"
-                            else -> error.message ?: "Unknown error"
+                            else -> error.message ?: "Error desconocido"
                         }
                         _state.value = AgentState.Error(msg)
                         graphifyRepo.logTask(cleanCommand, "failed: $msg", "", 0)
                     }
                 )
             } catch (e: Exception) {
-                _state.value = AgentState.Error(e.message ?: "Unknown error")
+                _state.value = AgentState.Error(e.message ?: "Error desconocido")
                 graphifyRepo.logTask(cleanCommand, "failed: ${e.message}", "", 0)
             }
             }
@@ -214,7 +215,7 @@ fun executeTask(cleanCommand: String) {
 
     private suspend fun executeActions(actions: List<Action>) {
         for ((index, action) in actions.withIndex()) {
-            _state.value = AgentState.Running("action ${index + 1}/${actions.size}")
+            _state.value = AgentState.Running("acción ${index + 1}/${actions.size}")
             
             when (action.action) {
                 Action.OPEN_APP -> {
@@ -225,7 +226,7 @@ fun executeTask(cleanCommand: String) {
                             JarvisAccessibilityService.instance?.openAppByPackage(packageName)
                             graphifyRepo.logAppOpened(packageName, label)
                         } else {
-                            _state.value = AgentState.Error("App not found: $label")
+                            _state.value = AgentState.Error("App no encontrada: $label")
                             return
                         }
                     }
@@ -274,7 +275,7 @@ fun executeTask(cleanCommand: String) {
                     workingMemory.set(outputKey, text)
                 }
                 Action.ERROR -> {
-                    _state.value = AgentState.Error(action.message ?: "Task failed")
+                    _state.value = AgentState.Error(action.message ?: "La tarea falló")
                     return
                 }
             }
