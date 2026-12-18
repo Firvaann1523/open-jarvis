@@ -3,10 +3,13 @@ package com.openjarvis.accessibility
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.ArrayDeque
 
-class ScreenReader(private val service: JarvisAccessibilityService) {
+class ScreenReader(@Suppress("UNUSED_PARAMETER") context: android.content.Context) {
+    private val service: JarvisAccessibilityService?
+        get() = JarvisAccessibilityService.instance
+
 
     fun extractAllText(): String {
-        val rootNode = service.rootInActiveWindow ?: return ""
+        val rootNode = service?.rootInActiveWindow ?: return ""
         val builder = StringBuilder()
         extractTextRecursive(rootNode, builder)
         rootNode.recycle()
@@ -35,7 +38,7 @@ class ScreenReader(private val service: JarvisAccessibilityService) {
     }
 
     fun findNodeByText(text: String): AccessibilityNodeInfo? {
-        val rootNode = service.rootInActiveWindow ?: return null
+        val rootNode = service?.rootInActiveWindow ?: return null
         val result = findNodeRecursive(rootNode, text)
         rootNode.recycle()
         return result
@@ -69,7 +72,7 @@ class ScreenReader(private val service: JarvisAccessibilityService) {
     }
 
     fun findNodeByHint(hint: String): AccessibilityNodeInfo? {
-        val rootNode = service.rootInActiveWindow ?: return null
+        val rootNode = service?.rootInActiveWindow ?: return null
         val result = findHintRecursive(rootNode, hint)
         rootNode.recycle()
         return result
@@ -101,7 +104,7 @@ class ScreenReader(private val service: JarvisAccessibilityService) {
     }
 
     fun getFocusedNode(): AccessibilityNodeInfo? {
-        val rootNode = service.rootInActiveWindow ?: return null
+        val rootNode = service?.rootInActiveWindow ?: return null
         val focused = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         rootNode.recycle()
         return focused
