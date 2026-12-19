@@ -19,6 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.openjarvis.ui.OverlayService
+import com.openjarvis.ui.components.JarvisOrb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,6 +155,7 @@ fun ChatScreen(
         if (!settings.voiceEnabled) {
             messages.add(ChatMessage("Activa el asistente de voz en Ajustes → Voz para usar el micrófono.", false))
         } else {
+            OverlayService.instance?.pauseWake(15000)
             voiceManager.startListening()
         }
     }
@@ -177,7 +182,7 @@ fun ChatScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidColor.Void950)
+            .background(Brush.verticalGradient(listOf(VoidColor.Void950, Color(0xFF0E1124))))
             .statusBarsPadding()
     ) {
         Row(
@@ -186,12 +191,16 @@ fun ChatScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Jarvis",
-                color = VoidColor.TextPrimary,
-                fontSize = 22.sp,
-                modifier = Modifier.weight(1f)
-            )
+            JarvisOrb(size = 36.dp, active = busy)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Jarvis", color = VoidColor.TextPrimary, fontSize = 22.sp)
+                Text(
+                    if (busy) "pensando..." else "en línea",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
             ModeChip("Charla", !commandMode) { commandMode = false }
             Spacer(Modifier.width(8.dp))
             ModeChip("Comando", commandMode) { commandMode = true }
@@ -294,7 +303,10 @@ private fun Bubble(m: ChatMessage) {
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (m.fromUser) VoidColor.VioletDim else VoidColor.Void800)
+                .background(
+                    if (m.fromUser) Brush.linearGradient(listOf(VoidColor.Violet, VoidColor.VioletDim))
+                    else Brush.linearGradient(listOf(VoidColor.Void800, VoidColor.Void700))
+                )
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Text(m.text, color = VoidColor.TextPrimary, fontSize = 15.sp)

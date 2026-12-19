@@ -1,6 +1,8 @@
 package com.openjarvis.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -39,7 +41,7 @@ fun MainScaffold(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(VoidColor.Void950)
+            .background(Brush.verticalGradient(listOf(VoidColor.Void950, Color(0xFF0E1124))))
             .imePadding()
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {

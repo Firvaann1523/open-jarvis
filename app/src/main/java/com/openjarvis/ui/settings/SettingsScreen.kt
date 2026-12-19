@@ -33,6 +33,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
+import kotlinx.coroutines.delay
+import com.openjarvis.ui.OverlayService
+import com.openjarvis.voice.AndroidTTSEngine
+import com.openjarvis.llm.ModelFetcher
 import kotlinx.coroutines.launch
 import com.openjarvis.ui.theme.VoidColor
 
@@ -66,6 +70,56 @@ fun SettingsScreen(
     var baseUrl by remember { mutableStateOf(store.baseUrlFor(store.provider)) }
     var apiKey by remember { mutableStateOf(store.apiKeyFor(store.provider)) }
     var model by remember { mutableStateOf(store.modelFor(store.provider)) }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var modelsMsg by remember { mutableStateOf("") }
+    var showModels by remember { mutableStateOf(false) }
+    var loadingModels by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
+    var islandOn by remember { mutableStateOf(store.islandEnabled) }
+    var wakeOn by remember { mutableStateOf(store.wakeWordEnabled) }
+    var pitch by remember { mutableStateOf(store.voicePitch) }
+    var voiceLabel by remember { mutableStateOf(store.voiceName.ifBlank { "Automática" }) }
+    val previewTts = remember { AndroidTTSEngine(ctx) }
+    DisposableEffect(Unit) { onDispose { previewTts.release() } }
+
+    fun loadModels() {
+        if (loadingModels) return
+        loadingModels = true
+        modelsMsg = ""
+        val p = selectedProvider
+        val u = baseUrl
+        val k = apiKey
+        uiScope.launch {
+            val r = ModelFetcher.fetch(p, u, k)
+            loadingModels = false
+            r.onSuccess { list ->
+                models = list
+                if (list.isEmpty()) {
+                    modelsMsg = "No se encontraron modelos."
+                } else if (model !in list) {
+                    val best = ModelFetcher.pickDefault(p, list)
+                    model = best
+                    modelsMsg = "El modelo anterior ya no existe. Elegido: $best (${list.size} disponibles)"
+                } else {
+                    modelsMsg = "${list.size} modelos disponibles"
+                }
+            }.onFailure {
+                modelsMsg = "No se pudo cargar la lista: ${it.message?.take(120)}"
+            }
+        }
+    }
+    LaunchedEffect(selectedProvider, apiKey, baseUrl) {
+        models = emptyList()
+        val ready = when (selectedProvider) {
+            "Ollama (Local)", "Custom" -> baseUrl.isNotBlank()
+            "OpenRouter" -> true
+            else -> apiKey.length >= 10
+        }
+        if (ready) {
+            delay(900)
+            loadModels()
+        }
+    }
     var showBaseUrlField by remember { mutableStateOf(false) }
     var showProvidersDropdown by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
@@ -150,6 +204,34 @@ fun SettingsScreen(
                     label = "Modelo",
                     isFocused = false
                 )
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { loadModels() }) {
+                        Text(if (loadingModels) "Buscando..." else "Cargar modelos", color = VoidColor.Violet)
+                    }
+                    Box {
+                        TextButton(
+                            onClick = { if (models.isNotEmpty()) showModels = true },
+                            enabled = models.isNotEmpty()
+                        ) {
+                            Text("Elegir de la lista (${models.size}) ▾", color = VoidColor.Cyan)
+                        }
+                        DropdownMenu(expanded = showModels, onDismissRequest = { showModels = false }) {
+                            models.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(m) },
+                                    onClick = {
+                                        model = m
+                                        showModels = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (modelsMsg.isNotEmpty()) {
+                    Text(modelsMsg, color = VoidColor.TextSecondary, fontSize = 11.sp)
+                }
                 
                 Text(
                     text = "Funciona con cualquier API compatible con OpenAI",
@@ -304,6 +386,98 @@ fun SettingsScreen(
                         }
                     }
                 }
+                
+                Spacer(modifier = Modifier.height(32.dp))
+                
+                SectionLabel("ISLA Y ACTIVACIÓN POR VOZ")
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                SettingsToggleRow(
+                    title = "Isla flotante",
+                    subtitle = "Acceso rápido a Jarvis sobre cualquier app",
+                    enabled = islandOn,
+                    onToggle = {
+                        if (!islandOn) {
+                            if (!overlayOn) {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${ctx.packageName}")
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } else {
+                                islandOn = true
+                                store.islandEnabled = true
+                                OverlayService.refresh(ctx)
+                            }
+                        } else {
+                            islandOn = false
+                            store.islandEnabled = false
+                            OverlayService.refresh(ctx)
+                        }
+                    }
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                SettingsToggleRow(
+                    title = "Activar diciendo «Jarvis»",
+                    subtitle = "Escucha en segundo plano y responde al oír su nombre",
+                    enabled = wakeOn,
+                    onToggle = {
+                        if (!wakeOn) {
+                            if (!micOn) {
+                                micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                wakeOn = true
+                                store.wakeWordEnabled = true
+                                OverlayService.refresh(ctx)
+                            }
+                        } else {
+                            wakeOn = false
+                            store.wakeWordEnabled = false
+                            OverlayService.refresh(ctx)
+                        }
+                    }
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Voz de Jarvis: $voiceLabel",
+                        color = VoidColor.TextPrimary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        val names = previewTts.spanishVoiceNames()
+                        if (names.isEmpty()) {
+                            voiceLabel = "sin voces en español instaladas"
+                        } else {
+                            val next = names[(names.indexOf(store.voiceName) + 1).mod(names.size)]
+                            store.voiceName = next
+                            voiceLabel = next
+                            previewTts.setVoiceByName(next)
+                            previewTts.speak("Hola, soy Jarvis. A sus órdenes.")
+                        }
+                    }) { Text("Cambiar voz", color = VoidColor.Violet) }
+                    TextButton(onClick = { previewTts.speak("Hola, soy Jarvis. ¿En qué puedo ayudarte?") }) {
+                        Text("Probar", color = VoidColor.Cyan)
+                    }
+                }
+                Text("Tono de la voz", color = VoidColor.TextSecondary, fontSize = 11.sp)
+                Slider(
+                    value = pitch,
+                    onValueChange = { pitch = it },
+                    onValueChangeFinished = {
+                        store.voicePitch = pitch
+                        previewTts.setPitch(pitch)
+                        previewTts.speak("Así sueno ahora.")
+                    },
+                    valueRange = 0.6f..1.2f
+                )
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
@@ -700,7 +874,7 @@ private fun TestConnectionButton(
                 Text("Conectado — ${state.ms}ms")
             }
             is TestState.Error -> {
-                Text("Falló — ${state.message.take(60)}")
+                Text("Falló — ${state.message.take(140)}")
             }
         }
     }

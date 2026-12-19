@@ -3,6 +3,7 @@ package com.openjarvis.voice
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.openjarvis.settings.AppSettings
 import java.util.Locale
 import java.util.UUID
 
@@ -10,56 +11,85 @@ class AndroidTTSEngine(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var isReady = false
-    private var speechRate = 1.05f
-    private var pitch = 0.95f
+    private var speechRate = 0.98f
+    private var pitch = 0.82f
+    private var pending: String? = null
+
+    var onDone: (() -> Unit)? = null
 
     init {
+        val settings = try { AppSettings(context) } catch (e: Exception) { null }
+        pitch = settings?.voicePitch ?: pitch
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                isReady = true
-                tts?.language = Locale.getDefault()
+                val loc = Locale.getDefault()
+                val target = if (loc.language == "es") loc else Locale("es", "ES")
+                tts?.setLanguage(target)
+                val wanted = settings?.voiceName.orEmpty()
+                if (wanted.isNotBlank()) {
+                    tts?.voices?.firstOrNull { it.name == wanted }?.let { tts?.voice = it }
+                }
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(pitch)
-                
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) { onDone?.invoke() }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { onDone?.invoke() }
                 })
+                isReady = true
+                pending?.let { p ->
+                    pending = null
+                    speakNow(p, TextToSpeech.QUEUE_FLUSH)
+                }
+            } else {
+                if (pending != null) {
+                    pending = null
+                    onDone?.invoke()
+                }
             }
         }
     }
 
+    private fun clean(text: String): String = text
+        .replace(Regex("\\[\\{.*?\\}\\]"), "")
+        .replace(Regex("[\\[\\]{}\":*_#`]"), " ")
+        .trim()
+
+    private fun speakNow(text: String, mode: Int) {
+        val c = clean(text)
+        if (c.isBlank()) {
+            onDone?.invoke()
+            return
+        }
+        tts?.speak(c, mode, null, "jarvis_${UUID.randomUUID()}")
+    }
+
     fun speak(text: String) {
-        if (!isReady) return
-        
-        val clean = text
-            .replace(Regex("\\[\\{.*?\\}\\]"), "")
-            .replace(Regex("[\\[\\]{}\":]"), " ")
-            .trim()
-        
-        if (clean.isBlank()) return
-        
-        val utteranceId = "jarvis_${UUID.randomUUID()}"
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (!isReady) {
+            pending = text
+            return
+        }
+        speakNow(text, TextToSpeech.QUEUE_FLUSH)
     }
 
     fun speakQueued(text: String) {
-        if (!isReady) return
-        
-        val clean = text
-            .replace(Regex("\\[\\{.*?\\}\\]"), "")
-            .replace(Regex("[\\[\\]{}\":]"), " ")
-            .trim()
-        
-        if (clean.isBlank()) return
-        
-        val utteranceId = "jarvis_${UUID.randomUUID()}"
-        tts?.speak(clean, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        if (!isReady) {
+            pending = text
+            return
+        }
+        speakNow(text, TextToSpeech.QUEUE_ADD)
     }
 
     fun stop() {
         tts?.stop()
+    }
+
+    fun spanishVoiceNames(): List<String> =
+        tts?.voices?.filter { it.locale.language == "es" }?.map { it.name }?.sorted() ?: emptyList()
+
+    fun setVoiceByName(name: String) {
+        tts?.voices?.firstOrNull { it.name == name }?.let { tts?.voice = it }
     }
 
     fun setSpeechRate(rate: Float) {

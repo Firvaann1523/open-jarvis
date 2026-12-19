@@ -74,8 +74,16 @@ class MainActivity : ComponentActivity() {
     }
     
     private fun startOverlayService() {
-        startService(Intent(this, OverlayService::class.java))
-        Toast.makeText(this, "Jarvis está activo", Toast.LENGTH_SHORT).show()
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Activa el permiso de superposición para usar la isla", Toast.LENGTH_LONG).show()
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        com.openjarvis.settings.AppSettings(this).islandEnabled = true
+        OverlayService.refresh(this)
+        Toast.makeText(this, "Isla de Jarvis activada", Toast.LENGTH_SHORT).show()
     }
     
     private fun openSettings() {
