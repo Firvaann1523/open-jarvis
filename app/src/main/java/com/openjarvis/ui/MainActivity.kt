@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashHandler.install(this)
         
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)

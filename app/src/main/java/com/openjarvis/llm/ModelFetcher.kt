@@ -95,6 +95,15 @@ object ModelFetcher {
             }
         }
 
+    fun detectProvider(key: String): String? = when {
+        key.startsWith("gsk_") -> "Groq"
+        key.startsWith("AIza") -> "Google Gemini"
+        key.startsWith("sk-ant-") -> "Anthropic Claude"
+        key.startsWith("sk-or-") -> "OpenRouter"
+        key.startsWith("sk-") -> "OpenAI"
+        else -> null
+    }
+
     fun pickDefault(provider: String, list: List<String>): String {
         val prefs = when (provider) {
             "Groq" -> listOf("llama-3.3-70b", "llama-3.1-8b-instant", "llama")

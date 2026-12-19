@@ -352,6 +352,7 @@ private fun RecentTasksSection(tasks: List<TaskNode>, alpha: Float) {
             )
             Text(
                 text = "ver todo →",
+                modifier = Modifier.clickable { com.openjarvis.ui.UiNav.seeAllTasks?.invoke() }.padding(8.dp),
                 style = TextStyle(
                     fontFamily = FontFamily.Default,
                     fontWeight = FontWeight(500),

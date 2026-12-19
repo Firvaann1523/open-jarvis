@@ -71,6 +71,10 @@ class AppSettings(private val context: Context) {
         get() = voice.getFloat("tts_pitch", 0.82f)
         set(v) { voice.edit().putFloat("tts_pitch", v).apply() }
 
+    var premiumVoice: Boolean
+        get() = voice.getBoolean("premium_voice", false)
+        set(v) { voice.edit().putBoolean("premium_voice", v).apply() }
+
     var sttModeName: String
         get() = voice.getString("stt_mode", "PUSH_TO_TALK") ?: "PUSH_TO_TALK"
         set(v) { voice.edit().putString("stt_mode", v).apply() }

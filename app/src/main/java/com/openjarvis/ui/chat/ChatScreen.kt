@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.openjarvis.agent.AgentCore
+import com.openjarvis.agent.CommandRouter
+import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.agent.AgentState
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.settings.AppSettings
@@ -52,13 +54,21 @@ fun ChatScreen(
     val ctx = LocalContext.current
     val settings = remember { AppSettings(ctx) }
     val scope = rememberCoroutineScope()
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                "¡Hola! Soy Jarvis. En modo Charla conversamos; en modo Comando controlo tu teléfono (por ejemplo: \"abre WhatsApp\").",
-                false
-            )
-        )
+    var convId by remember { mutableStateOf(ChatStore.openLatest(ctx)) }
+    val greeting = ChatMessage(
+        "¡Hola! Soy Jarvis. Puedes charlar conmigo o pedirme cosas como \"abre WhatsApp\", \"pon una alarma a las 7\" o \"enciende la linterna\".",
+        false
+    )
+    val messages = remember(convId) {
+        mutableStateListOf<ChatMessage>().apply {
+            val saved = ChatStore.messages(ctx, convId)
+            if (saved.isEmpty()) add(greeting) else addAll(saved)
+        }
+    }
+    var showHistory by remember { mutableStateOf(false) }
+    fun addMsg(m: ChatMessage) {
+        messages.add(m)
+        ChatStore.append(ctx, convId, m)
     }
     var input by remember { mutableStateOf("") }
     var commandMode by remember { mutableStateOf(false) }
@@ -80,12 +90,22 @@ fun ChatScreen(
     fun send(raw: String) {
         val t = raw.trim()
         if (t.isEmpty() || busy) return
-        messages.add(ChatMessage(t, true))
+        addMsg(ChatMessage(t, true))
         input = ""
         busy = true
+        val routed = try { CommandRouter.tryHandle(ctx, t) } catch (e: Exception) { null }
+        if (routed != null) {
+            addMsg(ChatMessage(routed.message, false))
+            say(routed.message)
+            scope.launch {
+                try { GraphifyRepository(ctx).logTask(t, routed.message, "comando") } catch (e: Exception) {}
+            }
+            busy = false
+            return
+        }
         if (commandMode) {
             if (!AppSettings.isAccessibilityOn(ctx)) {
-                messages.add(ChatMessage("Para ejecutar comandos activa el servicio de accesibilidad en Ajustes → Permisos.", false))
+                addMsg(ChatMessage("Para ejecutar comandos activa el servicio de accesibilidad en Ajustes → Permisos.", false))
                 busy = false
                 return
             }
@@ -106,7 +126,7 @@ fun ChatScreen(
                 }
                 val out = reply.getOrNull()
                 if (out != null) {
-                    messages.add(ChatMessage(out.trim(), false))
+                    addMsg(ChatMessage(out.trim(), false))
                     say(out)
                 } else {
                     messages.add(
@@ -126,13 +146,13 @@ fun ChatScreen(
         when (val s = agentState) {
             is AgentState.Running -> sawRunning = true
             is AgentState.Done -> if (sawRunning) {
-                messages.add(ChatMessage("Listo ✓", false))
+                addMsg(ChatMessage("Listo ✓", false))
                 say("Listo")
                 pendingCommand = false
                 busy = false
             }
             is AgentState.Error -> if (sawRunning) {
-                messages.add(ChatMessage("Error: ${s.message}", false))
+                addMsg(ChatMessage("Error: ${s.message}", false))
                 pendingCommand = false
                 busy = false
             }
@@ -144,7 +164,7 @@ fun ChatScreen(
         if (pendingCommand) {
             delay(60000)
             if (pendingCommand) {
-                messages.add(ChatMessage("El comando tardó demasiado. Inténtalo de nuevo.", false))
+                addMsg(ChatMessage("El comando tardó demasiado. Inténtalo de nuevo.", false))
                 pendingCommand = false
                 busy = false
             }
@@ -153,7 +173,7 @@ fun ChatScreen(
 
     val startVoice: () -> Unit = {
         if (!settings.voiceEnabled) {
-            messages.add(ChatMessage("Activa el asistente de voz en Ajustes → Voz para usar el micrófono.", false))
+            addMsg(ChatMessage("Activa el asistente de voz en Ajustes → Voz para usar el micrófono.", false))
         } else {
             OverlayService.instance?.pauseWake(15000)
             voiceManager.startListening()
@@ -162,7 +182,7 @@ fun ChatScreen(
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoice()
-        else messages.add(ChatMessage("Necesito el permiso del micrófono para escucharte.", false))
+        else addMsg(ChatMessage("Necesito el permiso del micrófono para escucharte.", false))
     }
 
     LaunchedEffect(voiceState) {
@@ -172,7 +192,7 @@ fun ChatScreen(
                 send(v.text)
             }
             is VoiceManager.VoiceState.Error -> {
-                messages.add(ChatMessage("Voz: ${v.message}", false))
+                addMsg(ChatMessage("Voz: ${v.message}", false))
                 voiceManager.resetState()
             }
             else -> {}
@@ -206,6 +226,28 @@ fun ChatScreen(
             ModeChip("Comando", commandMode) { commandMode = true }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ModeChip(if (showHistory) "Volver al chat" else "Historial", showHistory) { showHistory = !showHistory }
+            ModeChip("＋ Nuevo", false) {
+                convId = ChatStore.create(ctx)
+                showHistory = false
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (showHistory) {
+            HistoryPanel(
+                ctx = ctx,
+                onOpen = { id ->
+                    convId = id
+                    showHistory = false
+                },
+                onDeleted = { id -> if (id == convId) convId = ChatStore.openLatest(ctx) },
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
+            )
+        } else {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -213,7 +255,8 @@ fun ChatScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        )
+        } {
             items(messages) { m -> Bubble(m) }
             if (busy) {
                 item {
@@ -310,6 +353,56 @@ private fun Bubble(m: ChatMessage) {
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Text(m.text, color = VoidColor.TextPrimary, fontSize = 15.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun HistoryPanel(
+    ctx: android.content.Context,
+    onOpen: (String) -> Unit,
+    onDeleted: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var list by remember { mutableStateOf(ChatStore.load(ctx).sortedByDescending { it.updatedAt }) }
+    val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("es")) }
+    if (list.isEmpty()) {
+        Text("Aún no hay conversaciones guardadas.", color = VoidColor.TextSecondary, fontSize = 14.sp, modifier = modifier)
+        return
+    }
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(list, key = { it.id }) { c ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(VoidColor.Void800)
+                    .clickable { onOpen(c.id) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(c.title, color = VoidColor.TextPrimary, fontSize = 15.sp, maxLines = 1)
+                    Text(
+                        "${fmt.format(java.util.Date(c.updatedAt))} · ${c.messages.size} mensajes",
+                        color = VoidColor.TextDisabled,
+                        fontSize = 11.sp
+                    )
+                }
+                Text(
+                    "✕",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 18.sp,
+                    modifier = Modifier
+                        .clickable {
+                            ChatStore.delete(ctx, c.id)
+                            list = list.filter { it.id != c.id }
+                            onDeleted(c.id)
+                        }
+                        .padding(8.dp)
+                )
+            }
         }
     }
 }

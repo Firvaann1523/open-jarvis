@@ -79,7 +79,10 @@ fun SettingsScreen(
     var wakeOn by remember { mutableStateOf(store.wakeWordEnabled) }
     var pitch by remember { mutableStateOf(store.voicePitch) }
     var voiceLabel by remember { mutableStateOf(store.voiceName.ifBlank { "Automática" }) }
-    val previewTts = remember { AndroidTTSEngine(ctx) }
+    var premiumVoice by remember { mutableStateOf(store.premiumVoice) }
+    val previewTts = remember {
+        AndroidTTSEngine(ctx).also { e -> e.onError = { m -> voiceLabel = "Error de voz: $m" } }
+    }
     DisposableEffect(Unit) { onDispose { previewTts.release() } }
 
     fun loadModels() {
@@ -101,7 +104,7 @@ fun SettingsScreen(
                     model = best
                     modelsMsg = "El modelo anterior ya no existe. Elegido: $best (${list.size} disponibles)"
                 } else {
-                    modelsMsg = "${list.size} modelos disponibles"
+                    modelsMsg = "✓ Conectado — ${list.size} modelos disponibles"
                 }
             }.onFailure {
                 modelsMsg = "No se pudo cargar la lista: ${it.message?.take(120)}"
@@ -191,7 +194,16 @@ fun SettingsScreen(
                 
                 FloatingLabelTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it },
+                    onValueChange = { v ->
+                        apiKey = v.trim()
+                        ModelFetcher.detectProvider(v.trim())?.let { p ->
+                            if (p != selectedProvider) {
+                                selectedProvider = p
+                                model = store.modelFor(p)
+                                baseUrl = store.baseUrlFor(p)
+                            }
+                        }
+                    },
                     label = "Clave API",
                     isFocused = false,
                     isPassword = !showPassword,
@@ -204,6 +216,25 @@ fun SettingsScreen(
                     label = "Modelo",
                     isFocused = false
                 )
+                
+                TextButton(onClick = {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                    if (clip.isBlank()) {
+                        modelsMsg = "El portapapeles está vacío. Copia tu clave API primero."
+                    } else {
+                        apiKey = clip
+                        ModelFetcher.detectProvider(clip)?.let { p ->
+                            if (p != selectedProvider) {
+                                selectedProvider = p
+                                model = store.modelFor(p)
+                                baseUrl = store.baseUrlFor(p)
+                            }
+                        }
+                    }
+                }) {
+                    Text("Pegar clave y conectar automáticamente", color = VoidColor.Cyan)
+                }
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { loadModels() }) {
@@ -477,6 +508,22 @@ fun SettingsScreen(
                         previewTts.speak("Así sueno ahora.")
                     },
                     valueRange = 0.6f..1.2f
+                )
+                
+                SettingsToggleRow(
+                    title = "Voz premium (OpenAI)",
+                    subtitle = "Voz grave y natural tipo Jarvis. Usa tu clave de OpenAI",
+                    enabled = premiumVoice,
+                    onToggle = {
+                        if (!premiumVoice && store.apiKeyFor("OpenAI").isBlank()) {
+                            voiceLabel = "Primero guarda una clave de OpenAI (Proveedor de IA → OpenAI)"
+                        } else {
+                            premiumVoice = !premiumVoice
+                            store.premiumVoice = premiumVoice
+                            previewTts.reloadSettings()
+                            if (premiumVoice) previewTts.speak("Voz premium activada. A sus órdenes.")
+                        }
+                    }
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))

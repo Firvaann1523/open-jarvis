@@ -43,6 +43,10 @@ import androidx.core.content.ContextCompat
 import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
+import com.openjarvis.agent.CommandRouter
+import com.openjarvis.graphify.GraphifyRepository
+import com.openjarvis.ui.chat.ChatMessage
+import com.openjarvis.ui.chat.ChatStore
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.settings.AppSettings
 import com.openjarvis.voice.AndroidTTSEngine
@@ -102,6 +106,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashHandler.install(this)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         settings = AppSettings(this)
         goForeground(false)
@@ -505,12 +510,21 @@ class OverlayService : Service() {
         setOrbActive(true)
         showReply("Tú: $t")
         showStatus("Pensando...")
+        try { ChatStore.append(this, ChatStore.islandId(this), ChatMessage(t, true)) } catch (e: Exception) {}
+        val routed = try { CommandRouter.tryHandle(this, t) } catch (e: Exception) { null }
+        if (routed != null) {
+            scope.launch {
+                try { GraphifyRepository(this@OverlayService).logTask(t, routed.message, "comando") } catch (e: Exception) {}
+            }
+            respond(routed.message)
+            return
+        }
         val a11y = AppSettings.isAccessibilityOn(this)
         val wantsCommand = commandMode || commandRegex.containsMatchIn(t)
         when {
             wantsCommand && a11y -> runCommand(t)
-            commandMode && !a11y -> {
-                respond("Para controlar el teléfono activa el servicio de accesibilidad en Ajustes → Permisos.")
+            wantsCommand && !a11y -> {
+                respond("Eso necesita el servicio de accesibilidad. Actívalo en Ajustes → Permisos. (Abrir apps, alarmas, linterna y búsquedas funcionan sin él.)")
             }
             else -> runChat(t)
         }
@@ -569,6 +583,7 @@ class OverlayService : Service() {
     }
 
     private fun respond(text: String) {
+        try { ChatStore.append(this, ChatStore.islandId(this), ChatMessage(text, false)) } catch (e: Exception) {}
         showReply(text)
         setOrbActive(false)
         busy = false

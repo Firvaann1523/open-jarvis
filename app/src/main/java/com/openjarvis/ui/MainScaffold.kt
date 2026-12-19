@@ -1,6 +1,11 @@
 package com.openjarvis.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.sp
+import com.openjarvis.ui.tasks.TasksScreen
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
@@ -37,6 +42,28 @@ fun MainScaffold(
     onStartOverlay: () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var crash by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(CrashHandler.take(ctx))
+    }
+    androidx.compose.runtime.SideEffect { UiNav.seeAllTasks = { tab = 4 } }
+    crash?.let { report ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { crash = null },
+            title = { Text("La app se cerró por un error") },
+            text = {
+                Text(report, fontSize = 11.sp, modifier = Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("error", report))
+                    crash = null
+                }) { Text("Copiar y cerrar") }
+            },
+            dismissButton = { TextButton(onClick = { crash = null }) { Text("Cerrar") } }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -54,6 +81,7 @@ fun MainScaffold(
                 )
                 1 -> ChatScreen(agentCore, voiceManager, Modifier.fillMaxSize())
                 2 -> AppsScreen(Modifier.fillMaxSize())
+                4 -> TasksScreen(graphifyRepo, onBack = { tab = 0 }, modifier = Modifier.fillMaxSize())
                 else -> SettingsScreen(
                     onNavigateBack = { tab = 0 },
                     onSaveProvider = { _, _, _, _ -> },
