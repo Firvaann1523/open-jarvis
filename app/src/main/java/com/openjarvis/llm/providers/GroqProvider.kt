@@ -3,6 +3,7 @@ package com.openjarvis.llm.providers
 import com.openjarvis.llm.ConnectionResult
 import com.openjarvis.llm.HttpClient
 import com.openjarvis.llm.LLMProvider
+import com.openjarvis.llm.OpenAiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,6 +19,9 @@ class GroqProvider(
     
     override val name: String = "Groq"
     override val baseUrl: String = "https://api.groq.com/openai/v1"
+    
+    override suspend fun chat(systemPrompt: String, turns: List<Pair<String, String>>): Result<String> =
+        OpenAiStyle.chat("$baseUrl/chat/completions", apiKey, model, systemPrompt, turns)
     
     override suspend fun complete(
         systemPrompt: String,

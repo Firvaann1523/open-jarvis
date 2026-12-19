@@ -87,7 +87,7 @@ object ModelFetcher {
                         }
                     }
                     val clean = ids.filter { id -> excluded.none { id.contains(it, ignoreCase = true) } }
-                        .distinct().sorted()
+                        .distinct().sortedDescending()
                     Result.success(clean)
                 }
             } catch (e: Exception) {
@@ -105,6 +105,10 @@ object ModelFetcher {
     }
 
     fun pickDefault(provider: String, list: List<String>): String {
+        if (provider == "OpenAI") {
+            val skip = listOf("pro", "mini", "nano", "codex", "search", "deep", "audio", "transcribe", "tts", "image", "realtime", "preview")
+            list.filter { it.startsWith("gpt-6") && skip.none { k -> it.contains(k, true) } }.maxOrNull()?.let { return it }
+        }
         val prefs = when (provider) {
             "Groq" -> listOf("llama-3.3-70b", "llama-3.1-8b-instant", "llama")
             "Google Gemini" -> listOf("flash")

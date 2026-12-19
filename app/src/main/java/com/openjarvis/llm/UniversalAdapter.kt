@@ -48,6 +48,9 @@ class UniversalAdapter(private val context: Context) {
         userMessage: String
     ): Result<String> = getActiveProvider().complete(systemPrompt, userMessage)
     
+    suspend fun chat(systemPrompt: String, turns: List<Pair<String, String>>): Result<String> =
+        getActiveProvider().chat(systemPrompt, turns)
+    
     suspend fun testConnection(): Result<Long> = getActiveProvider().testConnection()
     
     fun saveSettings(name: String, baseUrl: String, apiKey: String, model: String) {

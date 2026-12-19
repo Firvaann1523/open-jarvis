@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.CommandRouter
+import com.openjarvis.agent.MessagingAssistant
+import com.openjarvis.voice.VoiceInput
 import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.agent.AgentState
 import com.openjarvis.llm.UniversalAdapter
@@ -93,33 +95,47 @@ fun ChatScreen(
         addMsg(ChatMessage(t, true))
         input = ""
         busy = true
-        val routed = try { CommandRouter.tryHandle(ctx, t) } catch (e: Exception) { null }
-        if (routed != null) {
-            addMsg(ChatMessage(routed.message, false))
-            say(routed.message)
-            scope.launch {
+        scope.launch {
+            // 1) comandos directos del sistema (apps, alarmas, linterna...)
+            val routed = try { CommandRouter.tryHandle(ctx, t) } catch (e: Exception) { null }
+            if (routed != null) {
+                addMsg(ChatMessage((if (routed.success) "" else "⚠ ") + routed.message, false))
+                say(routed.message)
                 try { GraphifyRepository(ctx).logTask(t, routed.message, "comando") } catch (e: Exception) {}
-            }
-            busy = false
-            return
-        }
-        if (commandMode) {
-            if (!AppSettings.isAccessibilityOn(ctx)) {
-                addMsg(ChatMessage("Para ejecutar comandos activa el servicio de accesibilidad en Ajustes → Permisos.", false))
                 busy = false
-                return
+                return@launch
             }
-            sawRunning = false
-            pendingCommand = true
-            agentCore.executeTask(t)
-        } else {
-            scope.launch {
-                val history = messages.takeLast(10).joinToString("\n") {
-                    (if (it.fromUser) "Usuario: " else "Jarvis: ") + it.text
+            // 2) mensajes de WhatsApp / Instagram / etc.
+            val msg = try {
+                MessagingAssistant.handle(ctx, t)
+            } catch (e: Exception) {
+                CommandRouter.Outcome("Error de mensajería: ${e.message ?: e.javaClass.simpleName}", false)
+            }
+            if (msg != null) {
+                addMsg(ChatMessage((if (msg.success || msg.message.startsWith("⚠")) "" else "⚠ ") + msg.message, false))
+                say(msg.message)
+                try { GraphifyRepository(ctx).logTask(t, msg.message, "mensajes") } catch (e: Exception) {}
+                busy = false
+                return@launch
+            }
+            // 3) agente con accesibilidad (modo Comando) o charla con memoria
+            if (commandMode) {
+                if (!AppSettings.isAccessibilityOn(ctx)) {
+                    addMsg(ChatMessage("⚠ Para controlar apps por dentro activa el servicio de accesibilidad en Ajustes → Permisos. (Abrir apps, alarmas, linterna y mensajes funcionan sin él.)", false))
+                    busy = false
+                    return@launch
                 }
+                sawRunning = false
+                pendingCommand = true
+                agentCore.executeTask(t)
+            } else {
+                val turns = messages
+                    .filter { !it.text.startsWith("⚠") && it != greeting }
+                    .takeLast(24)
+                    .map { (if (it.fromUser) "user" else "assistant") to it.text }
                 val reply = withContext(Dispatchers.IO) {
                     try {
-                        UniversalAdapter(ctx).complete(SYSTEM_PROMPT, "$history\nJarvis:")
+                        UniversalAdapter(ctx).chat(SYSTEM_PROMPT, turns)
                     } catch (e: Exception) {
                         Result.failure(e)
                     }
@@ -129,9 +145,9 @@ fun ChatScreen(
                     addMsg(ChatMessage(out.trim(), false))
                     say(out)
                 } else {
-                    messages.add(
+                    addMsg(
                         ChatMessage(
-                            "No pude responder: ${reply.exceptionOrNull()?.message ?: "error"}. Revisa tu proveedor y tu clave API en Ajustes.",
+                            "⚠ No pude responder: ${reply.exceptionOrNull()?.message ?: "error"}. Revisa tu proveedor, modelo y clave API en Ajustes.",
                             false
                         )
                     )
@@ -152,7 +168,7 @@ fun ChatScreen(
                 busy = false
             }
             is AgentState.Error -> if (sawRunning) {
-                addMsg(ChatMessage("Error: ${s.message}", false))
+                addMsg(ChatMessage("⚠ Error: ${s.message}", false))
                 pendingCommand = false
                 busy = false
             }
@@ -171,32 +187,34 @@ fun ChatScreen(
         }
     }
 
+    val voiceInput = remember { VoiceInput(ctx) }
+    var listening by remember { mutableStateOf(false) }
+    var transcribing by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { voiceInput.cancel() } }
+
     val startVoice: () -> Unit = {
-        if (!settings.voiceEnabled) {
-            addMsg(ChatMessage("Activa el asistente de voz en Ajustes → Voz para usar el micrófono.", false))
-        } else {
-            OverlayService.instance?.pauseWake(15000)
-            voiceManager.startListening()
-        }
+        OverlayService.instance?.pauseWake(25000)
+        listening = true
+        transcribing = false
+        voiceInput.start(object : VoiceInput.Callback {
+            override fun onListening() { listening = true; transcribing = false }
+            override fun onTranscribing() { listening = false; transcribing = true }
+            override fun onResult(text: String) {
+                listening = false
+                transcribing = false
+                send(text)
+            }
+            override fun onError(message: String) {
+                listening = false
+                transcribing = false
+                addMsg(ChatMessage("⚠ $message", false))
+            }
+        })
     }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoice()
-        else addMsg(ChatMessage("Necesito el permiso del micrófono para escucharte.", false))
-    }
-
-    LaunchedEffect(voiceState) {
-        when (val v = voiceState) {
-            is VoiceManager.VoiceState.Result -> {
-                voiceManager.resetState()
-                send(v.text)
-            }
-            is VoiceManager.VoiceState.Error -> {
-                addMsg(ChatMessage("Voz: ${v.message}", false))
-                voiceManager.resetState()
-            }
-            else -> {}
-        }
+        else addMsg(ChatMessage("⚠ Necesito el permiso del micrófono para escucharte.", false))
     }
 
     Column(
@@ -257,6 +275,16 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(messages) { m -> Bubble(m) }
+            if (listening || transcribing) {
+                item {
+                    Text(
+                        if (listening) "🎙 Te escucho… toca el micrófono para enviar" else "Transcribiendo…",
+                        color = VoidColor.Cyan,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+                    )
+                }
+            }
             if (busy) {
                 item {
                     val step = (agentState as? AgentState.Running)?.step
@@ -278,14 +306,18 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
-                val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (ok) startVoice() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                if (listening) {
+                    voiceInput.stop()
+                } else if (!transcribing) {
+                    val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (ok) startVoice() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }) {
                 Icon(
                     Icons.Filled.Mic,
                     contentDescription = "Hablar",
-                    tint = if (voiceState is VoiceManager.VoiceState.Recording) VoidColor.Red else VoidColor.Violet
+                    tint = if (listening) VoidColor.Red else VoidColor.Violet
                 )
             }
             OutlinedTextField(

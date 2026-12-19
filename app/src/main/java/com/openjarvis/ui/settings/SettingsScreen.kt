@@ -63,6 +63,14 @@ fun SettingsScreen(
         androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
+    val notifOn = remember(refresh) { com.openjarvis.messaging.MessageNotifListener.isEnabled(ctx) }
+    val contactsOn = remember(refresh) {
+        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val contactsLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { refresh++ }
     val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { refresh++ }
@@ -99,10 +107,16 @@ fun SettingsScreen(
                 models = list
                 if (list.isEmpty()) {
                     modelsMsg = "No se encontraron modelos."
+                } else if (model.isBlank() || model == com.openjarvis.settings.AppSettings.defaultModel(p)) {
+                    if (model !in list) {
+                        val best = ModelFetcher.pickDefault(p, list)
+                        model = best
+                        modelsMsg = "✓ Conectado. Modelo elegido automáticamente: $best (${list.size} disponibles)"
+                    } else {
+                        modelsMsg = "✓ Conectado — ${list.size} modelos disponibles"
+                    }
                 } else if (model !in list) {
-                    val best = ModelFetcher.pickDefault(p, list)
-                    model = best
-                    modelsMsg = "El modelo anterior ya no existe. Elegido: $best (${list.size} disponibles)"
+                    modelsMsg = "✓ Conectado. Tu modelo «$model» no aparece en la lista, pero se usará igual. Puedes elegir otro abajo."
                 } else {
                     modelsMsg = "✓ Conectado — ${list.size} modelos disponibles"
                 }
@@ -475,6 +489,12 @@ fun SettingsScreen(
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 
+                Text(
+                    "Reconocimiento de tu voz: ${com.openjarvis.voice.VoiceInput(ctx).engineLabel()}",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Voz de Jarvis: $voiceLabel",
@@ -567,6 +587,29 @@ fun SettingsScreen(
                     subtitle = if (micOn) "Activado" else "Requerido para hablar — Toca para activar",
                     granted = micOn,
                     onClick = { micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                PermissionRow(
+                    title = "Acceso a notificaciones",
+                    subtitle = if (notifOn) "Activado" else "Para leer y responder mensajes — Toca para activar",
+                    granted = notifOn,
+                    onClick = {
+                        ctx.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                PermissionRow(
+                    title = "Contactos",
+                    subtitle = if (contactsOn) "Activado" else "Para escribirle a tus contactos — Toca para activar",
+                    granted = contactsOn,
+                    onClick = { contactsLauncher.launch(android.Manifest.permission.READ_CONTACTS) }
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))

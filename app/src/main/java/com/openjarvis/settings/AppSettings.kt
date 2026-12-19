@@ -20,6 +20,19 @@ class AppSettings(private val context: Context) {
     private val main = open("jarvis_encrypted_prefs")
     private val voice = open("voice_prefs")
 
+    init {
+        try {
+            if (!main.getBoolean("mig_v3", false)) {
+                val e = main.edit()
+                e.remove("model_OpenAI")
+                if (main.getString("provider_name", "") == "OpenAI") e.remove("provider_model")
+                e.putBoolean("mig_v3", true)
+                e.apply()
+            }
+        } catch (ex: Exception) {
+        }
+    }
+
     val provider: String get() = main.getString("provider_name", "Groq") ?: "Groq"
 
     fun apiKeyFor(p: String): String =
@@ -85,7 +98,7 @@ class AppSettings(private val context: Context) {
             "Google Gemini" -> "gemini-2.0-flash"
             "OpenRouter" -> "meta-llama/llama-3.3-70b-instruct:free"
             "Anthropic Claude" -> "claude-3-5-haiku-latest"
-            "OpenAI" -> "gpt-4o-mini"
+            "OpenAI" -> "gpt-6-astra"
             "Ollama (Local)" -> "llama3.2"
             else -> ""
         }

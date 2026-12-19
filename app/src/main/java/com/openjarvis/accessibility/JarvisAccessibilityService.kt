@@ -76,6 +76,25 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
+    fun tapSend(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val targets = listOf("enviar", "send")
+        fun search(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (n == null) return null
+            val d = n.contentDescription?.toString()?.lowercase()
+            if (d != null && targets.any { d == it || d.startsWith("$it ") }) return n
+            for (i in 0 until n.childCount) {
+                val r = search(n.getChild(i))
+                if (r != null) return r
+            }
+            return null
+        }
+        val node = search(root) ?: return false
+        var cur: AccessibilityNodeInfo? = node
+        while (cur != null && !cur.isClickable) cur = cur.parent
+        return cur?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+    }
+
     fun typeText(text: String): Boolean {
         val rootNode = rootInActiveWindow ?: return false
         val focused = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)

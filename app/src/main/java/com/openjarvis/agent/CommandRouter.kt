@@ -50,39 +50,44 @@ object CommandRouter {
                 return torch(ctx, on)
             }
 
-            alarmRegex.find(t)?.let { m ->
-                var h = m.groupValues[1].toInt()
-                val min = m.groupValues[2].ifBlank { "0" }.toInt()
-                val suffix = m.groupValues[3]
-                if (suffix == "pm" || suffix == "de la tarde" || suffix == "de la noche") {
-                    if (h < 12) h += 12
-                }
-                if (h > 23 || min > 59) return Outcome("Esa hora no es válida: $h:$min", false)
-                val i = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(AlarmClock.EXTRA_HOUR, h)
-                    putExtra(AlarmClock.EXTRA_MINUTES, min)
-                    putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis")
-                    putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                }
-                launch(ctx, i)
-                return Outcome("Alarma programada para las %02d:%02d.".format(h, min), true)
+            val ns = TimeParser.numberize(t)
+
+            if (Regex("\\b(cancela|cancelar|borra|borrar|elimina|eliminar|quita|quitar|apaga|desactiva)\\b.*\\balarma").containsMatchIn(t)) {
+                launch(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+                return Outcome("Te abro las alarmas para que borres la que quieras.", true)
             }
 
-            timerRegex.find(t)?.let { m ->
-                val n = m.groupValues[1].toInt()
-                val unit = m.groupValues[2]
-                val secs = when {
-                    unit.startsWith("h") -> n * 3600
-                    unit.startsWith("m") -> n * 60
-                    else -> n
+            if (Regex("temporizador|\\btimer\\b|cuenta regresiva|(avisame|recuerdame) (en|dentro de)").containsMatchIn(ns)) {
+                val tm = Regex("(\\d+)\\s*(segundos?|seg|minutos?|min|horas?|h)\\b").find(ns)
+                if (tm != null) {
+                    val n = tm.groupValues[1].toInt()
+                    val unit = tm.groupValues[2]
+                    val secs = when {
+                        unit.startsWith("h") -> n * 3600
+                        unit.startsWith("m") -> n * 60
+                        else -> n
+                    }
+                    val i = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                        putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis")
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    }
+                    launch(ctx, i)
+                    return Outcome("Temporizador de $n $unit iniciado.", true)
                 }
-                val i = Intent(AlarmClock.ACTION_SET_TIMER).apply {
-                    putExtra(AlarmClock.EXTRA_LENGTH, secs)
+            }
+
+            if (Regex("alarma|despiert|levantame").containsMatchIn(t)) {
+                val a = TimeParser.parseClock(ns)
+                    ?: return Outcome("Entendí «$original», pero no pude sacar la hora. Prueba: «pon una alarma a las 7:30».", false)
+                val i = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, a.hour)
+                    putExtra(AlarmClock.EXTRA_MINUTES, a.minute)
                     putExtra(AlarmClock.EXTRA_MESSAGE, "Jarvis")
                     putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                 }
                 launch(ctx, i)
-                return Outcome("Temporizador de $n ${m.groupValues[2]} iniciado.", true)
+                return Outcome("Alarma programada para las %02d:%02d.".format(a.hour, a.minute), true)
             }
 
             dialRegex.find(t)?.let { m ->

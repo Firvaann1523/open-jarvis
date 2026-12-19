@@ -44,6 +44,8 @@ import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
 import com.openjarvis.agent.CommandRouter
+import com.openjarvis.agent.MessagingAssistant
+import com.openjarvis.voice.VoiceInput
 import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.ui.chat.ChatMessage
 import com.openjarvis.ui.chat.ChatStore
@@ -489,15 +491,41 @@ class OverlayService : Service() {
         RegexOption.IGNORE_CASE
     )
 
+    private val voiceInput by lazy { VoiceInput(this) }
+    private var capturing = false
+
     private fun micPressed() {
         if (!hasMic()) {
-            showReply("Necesito el permiso del micrófono. Actívalo en Ajustes → Permisos.")
+            showReply("⚠ Necesito el permiso del micrófono. Actívalo en Ajustes → Permisos.")
+            return
+        }
+        if (voiceInput.active) {
+            voiceInput.stop()
             return
         }
         if (busy) return
+        captureCommand()
+    }
+
+    private fun captureCommand() {
         stopListening()
-        showStatus("Te escucho...")
-        startListening(Mode.COMMAND)
+        capturing = true
+        setOrbActive(true)
+        voiceInput.start(object : VoiceInput.Callback {
+            override fun onListening() { showStatus("🎙 Te escucho… toca el micrófono para enviar") }
+            override fun onTranscribing() { showStatus("Transcribiendo…") }
+            override fun onResult(text: String) {
+                capturing = false
+                setOrbActive(false)
+                submit(text, true)
+            }
+            override fun onError(message: String) {
+                capturing = false
+                setOrbActive(false)
+                showReply("⚠ $message")
+                if (wakeOn) main.postDelayed({ if (!busy && !speaking) startListening(Mode.WAKE) }, 800)
+            }
+        })
     }
 
     private fun submit(raw: String, fromVoice: Boolean) {
@@ -511,43 +539,55 @@ class OverlayService : Service() {
         showReply("Tú: $t")
         showStatus("Pensando...")
         try { ChatStore.append(this, ChatStore.islandId(this), ChatMessage(t, true)) } catch (e: Exception) {}
-        val routed = try { CommandRouter.tryHandle(this, t) } catch (e: Exception) { null }
-        if (routed != null) {
-            scope.launch {
+        scope.launch {
+            val routed = try { CommandRouter.tryHandle(this@OverlayService, t) } catch (e: Exception) { null }
+            if (routed != null) {
                 try { GraphifyRepository(this@OverlayService).logTask(t, routed.message, "comando") } catch (e: Exception) {}
+                respond((if (routed.success) "" else "⚠ ") + routed.message)
+                return@launch
             }
-            respond(routed.message)
-            return
-        }
-        val a11y = AppSettings.isAccessibilityOn(this)
-        val wantsCommand = commandMode || commandRegex.containsMatchIn(t)
-        when {
-            wantsCommand && a11y -> runCommand(t)
-            wantsCommand && !a11y -> {
-                respond("Eso necesita el servicio de accesibilidad. Actívalo en Ajustes → Permisos. (Abrir apps, alarmas, linterna y búsquedas funcionan sin él.)")
+            val msg = try {
+                MessagingAssistant.handle(this@OverlayService, t)
+            } catch (e: Exception) {
+                CommandRouter.Outcome("Error de mensajería: ${e.message ?: e.javaClass.simpleName}", false)
             }
-            else -> runChat(t)
+            if (msg != null) {
+                try { GraphifyRepository(this@OverlayService).logTask(t, msg.message, "mensajes") } catch (e: Exception) {}
+                respond((if (msg.success || msg.message.startsWith("⚠")) "" else "⚠ ") + msg.message)
+                return@launch
+            }
+            val a11y = AppSettings.isAccessibilityOn(this@OverlayService)
+            val wantsCommand = commandMode || commandRegex.containsMatchIn(t)
+            when {
+                wantsCommand && a11y -> runCommand(t)
+                wantsCommand && !a11y -> respond("⚠ Eso necesita el servicio de accesibilidad. Actívalo en Ajustes → Permisos. (Abrir apps, alarmas, linterna y mensajes funcionan sin él.)")
+                else -> runChat(t)
+            }
         }
     }
 
     private fun runChat(t: String) {
-        chatHistory.add("Usuario: $t")
-        while (chatHistory.size > 10) chatHistory.removeAt(0)
         scope.launch {
-            val prompt = chatHistory.joinToString("\n") + "\nJarvis:"
+            val turns = try {
+                ChatStore.messages(this@OverlayService, ChatStore.islandId(this@OverlayService))
+            } catch (e: Exception) {
+                emptyList()
+            }.filter { !it.text.startsWith("⚠") }
+                .takeLast(24)
+                .map { (if (it.fromUser) "user" else "assistant") to it.text }
+            val finalTurns = if (turns.lastOrNull()?.second == t) turns else turns + ("user" to t)
             val r = withContext(Dispatchers.IO) {
                 try {
-                    UniversalAdapter(this@OverlayService).complete(SYSTEM_PROMPT, prompt)
+                    UniversalAdapter(this@OverlayService).chat(SYSTEM_PROMPT, finalTurns)
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
             }
             val out = r.getOrNull()
             if (out != null) {
-                chatHistory.add("Jarvis: ${out.trim()}")
                 respond(out.trim())
             } else {
-                respond("No pude responder: ${r.exceptionOrNull()?.message ?: "error"}. Revisa tu proveedor y tu clave API en Ajustes.")
+                respond("⚠ No pude responder: ${r.exceptionOrNull()?.message ?: "error"}. Revisa tu proveedor, modelo y clave API en Ajustes.")
             }
         }
     }
@@ -568,7 +608,7 @@ class OverlayService : Service() {
                             stateJob?.cancel()
                         }
                         is AgentState.Error -> if (sawRunning) {
-                            respond("Error: ${s.message}")
+                            respond("⚠ Error: ${s.message}")
                             stateJob?.cancel()
                         }
                         else -> {}
@@ -616,7 +656,7 @@ class OverlayService : Service() {
         if (busy || speaking) return
         if (listenAfterSpeech) {
             listenAfterSpeech = false
-            startListening(Mode.COMMAND)
+            captureCommand()
         } else if (wakeOn) {
             startListening(Mode.WAKE)
         }
@@ -666,6 +706,7 @@ class OverlayService : Service() {
 
     private fun startListening(mode: Mode) {
         if (!hasMic()) return
+        if (capturing && mode == Mode.WAKE) return
         if (System.currentTimeMillis() < pausedUntil) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             showStatus("El reconocimiento de voz no está disponible en este teléfono.")

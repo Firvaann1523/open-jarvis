@@ -3,6 +3,7 @@ package com.openjarvis.llm.providers
 import com.openjarvis.llm.ConnectionResult
 import com.openjarvis.llm.HttpClient
 import com.openjarvis.llm.LLMProvider
+import com.openjarvis.llm.OpenAiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,6 +19,12 @@ class OpenRouterProvider(
     
     override val name: String = "OpenRouter"
     override val baseUrl: String = "https://openrouter.ai/api/v1"
+    
+    override suspend fun chat(systemPrompt: String, turns: List<Pair<String, String>>): Result<String> =
+        OpenAiStyle.chat(
+            "$baseUrl/chat/completions", apiKey, model, systemPrompt, turns,
+            mapOf("HTTP-Referer" to "https://github.com/tokenarc/open-jarvis", "X-Title" to "Open Jarvis")
+        )
     
     override suspend fun complete(
         systemPrompt: String,
@@ -165,7 +172,7 @@ class AnthropicProvider(
 
 class OpenAIProvider(
     private val apiKey: String,
-    private val model: String = "gpt-4o-mini"
+    private val model: String = "gpt-6-astra"
 ) : LLMProvider {
     
     override val name: String = "OpenAI"
@@ -174,64 +181,16 @@ class OpenAIProvider(
     override suspend fun complete(
         systemPrompt: String,
         userMessage: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val requestBody = JSONObject().apply {
-                put("model", model)
-                put("messages", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", systemPrompt)
-                    })
-                    put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", userMessage)
-                    })
-                })
-                put("max_tokens", 1024)
-                put("temperature", 0.1)
-            }.toString()
-            
-            val request = Request.Builder()
-                .url("$baseUrl/chat/completions")
-                .addHeader("Authorization", "Bearer $apiKey")
-                .addHeader("Content-Type", "application/json")
-                .post(requestBody.toRequestBody("application/json".toMediaType()))
-                .build()
-            
-            HttpClient.client.newCall(request).execute().use { response ->
-                val body = response.body?.string() ?: throw Exception("Empty response")
-                val json = JSONObject(body)
-                if (json.has("choices")) {
-                    json.getJSONArray("choices")
-                        .getJSONObject(0)
-                        .getJSONObject("message")
-                        .getString("content")
-                } else if (json.has("error")) {
-                    throw Exception(json.getJSONObject("error").getString("message"))
-                } else {
-                    throw Exception("Unknown response: $body")
-                }
-            }
-        }
-    }
+    ): Result<String> = chat(systemPrompt, listOf("user" to userMessage))
     
-    override suspend fun testConnection(): Result<Long> = withContext(Dispatchers.IO) {
-        runCatching {
-            val startTime = System.currentTimeMillis()
-            val request = Request.Builder()
-                .url("$baseUrl/models")
-                .addHeader("Authorization", "Bearer $apiKey")
-                .get()
-                .build()
-            
-            HttpClient.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw Exception("HTTP ${response.code}")
-                }
-            }
-            System.currentTimeMillis() - startTime
-        }
+    override suspend fun chat(
+        systemPrompt: String,
+        turns: List<Pair<String, String>>
+    ): Result<String> = OpenAiStyle.chat("$baseUrl/chat/completions", apiKey, model, systemPrompt, turns)
+    
+    override suspend fun testConnection(): Result<Long> {
+        val t0 = System.currentTimeMillis()
+        return chat("Responde solo con OK.", listOf("user" to "ping")).map { System.currentTimeMillis() - t0 }
     }
 }
 
@@ -311,6 +270,9 @@ class CustomProvider(
 ) : LLMProvider {
     
     override val name: String = "Custom"
+    
+    override suspend fun chat(systemPrompt: String, turns: List<Pair<String, String>>): Result<String> =
+        OpenAiStyle.chat(baseUrl.trimEnd('/') + "/chat/completions", apiKey, model, systemPrompt, turns)
     
     override suspend fun complete(
         systemPrompt: String,
