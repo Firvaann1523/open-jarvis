@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.CommandRouter
+import com.openjarvis.agent.AliasStore
 import com.openjarvis.agent.MessagingAssistant
+import com.openjarvis.agent.ProductivityAssistant
 import com.openjarvis.voice.VoiceInput
 import com.openjarvis.graphify.GraphifyRepository
 import com.openjarvis.agent.AgentState
@@ -96,8 +98,30 @@ fun ChatScreen(
         input = ""
         busy = true
         scope.launch {
-            // 1) comandos directos del sistema (apps, alarmas, linterna...)
-            val routed = try { CommandRouter.tryHandle(ctx, t) } catch (e: Exception) { null }
+            // 0) apodos y atajos («el vengador más fuerte» = «mamá»)
+            val processed = AliasStore.process(ctx, t)
+            if (processed.reply != null) {
+                addMsg(ChatMessage(processed.reply, false))
+                say(processed.reply)
+                busy = false
+                return@launch
+            }
+            val cmd = processed.text
+            // 1) calendario y correo
+            val prod = try {
+                ProductivityAssistant.handle(ctx, cmd)
+            } catch (e: Exception) {
+                CommandRouter.Outcome("⚠ Error: ${e.message ?: e.javaClass.simpleName}", false)
+            }
+            if (prod != null) {
+                addMsg(ChatMessage((if (prod.success || prod.message.startsWith("⚠")) "" else "⚠ ") + prod.message, false))
+                say(prod.message)
+                try { GraphifyRepository(ctx).logTask(t, prod.message, "productividad") } catch (e: Exception) {}
+                busy = false
+                return@launch
+            }
+            // 2) comandos directos del sistema (apps, alarmas, llamadas, música...)
+            val routed = try { CommandRouter.tryHandle(ctx, cmd) } catch (e: Exception) { null }
             if (routed != null) {
                 addMsg(ChatMessage((if (routed.success) "" else "⚠ ") + routed.message, false))
                 say(routed.message)
@@ -107,7 +131,7 @@ fun ChatScreen(
             }
             // 2) mensajes de WhatsApp / Instagram / etc.
             val msg = try {
-                MessagingAssistant.handle(ctx, t)
+                MessagingAssistant.handle(ctx, cmd)
             } catch (e: Exception) {
                 CommandRouter.Outcome("Error de mensajería: ${e.message ?: e.javaClass.simpleName}", false)
             }
@@ -127,7 +151,7 @@ fun ChatScreen(
                 }
                 sawRunning = false
                 pendingCommand = true
-                agentCore.executeTask(t)
+                agentCore.executeTask(cmd)
             } else {
                 val turns = messages
                     .filter { !it.text.startsWith("⚠") && it != greeting }

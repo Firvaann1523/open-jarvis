@@ -95,6 +95,8 @@ object CommandRouter {
                 return Outcome("Abriendo el marcador.", true)
             }
 
+            MediaCommands.tryHandle(ctx, original, t)?.let { return it }
+
             searchRegex.find(t)?.let { m ->
                 val q = original.substring(original.length - m.groupValues[1].length)
                 try {

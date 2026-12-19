@@ -71,6 +71,22 @@ fun SettingsScreen(
     val contactsLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { refresh++ }
+    val calendarOn = remember(refresh) {
+        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.WRITE_CALENDAR) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val callOn = remember(refresh) {
+        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val calendarLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { refresh++ }
+    val callLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { refresh++ }
     val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { refresh++ }
@@ -434,6 +450,99 @@ fun SettingsScreen(
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
+                SectionLabel("APODOS Y ATAJOS")
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Text(
+                    "Enséñale frases: cuando digas lo primero, Jarvis entenderá lo segundo. Ej.: «el vengador más fuerte» = «mamá». También puedes decirle: «cuando diga el vengador más fuerte me refiero a mamá».",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 11.sp
+                )
+                var aliases by remember { mutableStateOf(com.openjarvis.agent.AliasStore.all(ctx)) }
+                var aliasFrom by remember { mutableStateOf("") }
+                var aliasTo by remember { mutableStateOf("") }
+                aliases.forEach { (k, v) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("«$k» → «$v»", color = VoidColor.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            "✕",
+                            color = VoidColor.TextSecondary,
+                            fontSize = 18.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    com.openjarvis.agent.AliasStore.remove(ctx, k)
+                                    aliases = com.openjarvis.agent.AliasStore.all(ctx)
+                                }
+                                .padding(8.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = aliasFrom,
+                    onValueChange = { aliasFrom = it },
+                    label = { Text("Cuando diga…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = VoidColor.TextPrimary,
+                        unfocusedTextColor = VoidColor.TextPrimary,
+                        focusedBorderColor = VoidColor.Violet,
+                        unfocusedBorderColor = VoidColor.BorderSubtle
+                    )
+                )
+                OutlinedTextField(
+                    value = aliasTo,
+                    onValueChange = { aliasTo = it },
+                    label = { Text("Quiero decir…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = VoidColor.TextPrimary,
+                        unfocusedTextColor = VoidColor.TextPrimary,
+                        focusedBorderColor = VoidColor.Violet,
+                        unfocusedBorderColor = VoidColor.BorderSubtle
+                    )
+                )
+                TextButton(onClick = {
+                    if (aliasFrom.isNotBlank() && aliasTo.isNotBlank()) {
+                        com.openjarvis.agent.AliasStore.add(ctx, aliasFrom, aliasTo)
+                        aliases = com.openjarvis.agent.AliasStore.all(ctx)
+                        aliasFrom = ""
+                        aliasTo = ""
+                    }
+                }) { Text("Agregar atajo", color = VoidColor.Violet) }
+                
+                var musicLabel by remember {
+                    mutableStateOf(
+                        com.openjarvis.agent.MediaCommands.installedMusicApps(ctx)
+                            .firstOrNull { it.pkg == store.musicApp }?.label ?: "Automática"
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("App de música: $musicLabel", color = VoidColor.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        val apps = com.openjarvis.agent.MediaCommands.installedMusicApps(ctx)
+                        if (apps.isEmpty()) {
+                            musicLabel = "ninguna instalada"
+                        } else {
+                            val idx = apps.indexOfFirst { it.pkg == store.musicApp }
+                            if (idx + 1 >= apps.size) {
+                                store.musicApp = ""
+                                musicLabel = "Automática"
+                            } else {
+                                store.musicApp = apps[idx + 1].pkg
+                                musicLabel = apps[idx + 1].label
+                            }
+                        }
+                    }) { Text("Cambiar", color = VoidColor.Violet) }
+                }
+                
+                Spacer(modifier = Modifier.height(32.dp))
+                
                 SectionLabel("ISLA Y ACTIVACIÓN POR VOZ")
                 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -610,6 +719,28 @@ fun SettingsScreen(
                     subtitle = if (contactsOn) "Activado" else "Para escribirle a tus contactos — Toca para activar",
                     granted = contactsOn,
                     onClick = { contactsLauncher.launch(android.Manifest.permission.READ_CONTACTS) }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                PermissionRow(
+                    title = "Calendario",
+                    subtitle = if (calendarOn) "Activado" else "Para leer y crear eventos — Toca para activar",
+                    granted = calendarOn,
+                    onClick = {
+                        calendarLauncher.launch(
+                            arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+                        )
+                    }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                PermissionRow(
+                    title = "Llamadas",
+                    subtitle = if (callOn) "Activado" else "Para marcar solo al decir «llama a…» — Toca para activar",
+                    granted = callOn,
+                    onClick = { callLauncher.launch(android.Manifest.permission.CALL_PHONE) }
                 )
                 
                 Spacer(modifier = Modifier.height(32.dp))

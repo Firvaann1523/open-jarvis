@@ -88,6 +88,10 @@ class AppSettings(private val context: Context) {
         get() = voice.getBoolean("premium_voice", false)
         set(v) { voice.edit().putBoolean("premium_voice", v).apply() }
 
+    var musicApp: String
+        get() = main.getString("music_app", "") ?: ""
+        set(v) { main.edit().putString("music_app", v).apply() }
+
     var sttModeName: String
         get() = voice.getString("stt_mode", "PUSH_TO_TALK") ?: "PUSH_TO_TALK"
         set(v) { voice.edit().putString("stt_mode", v).apply() }

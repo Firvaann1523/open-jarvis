@@ -43,7 +43,9 @@ import androidx.core.content.ContextCompat
 import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
+import com.openjarvis.agent.AliasStore
 import com.openjarvis.agent.CommandRouter
+import com.openjarvis.agent.ProductivityAssistant
 import com.openjarvis.agent.MessagingAssistant
 import com.openjarvis.voice.VoiceInput
 import com.openjarvis.graphify.GraphifyRepository
@@ -540,14 +542,30 @@ class OverlayService : Service() {
         showStatus("Pensando...")
         try { ChatStore.append(this, ChatStore.islandId(this), ChatMessage(t, true)) } catch (e: Exception) {}
         scope.launch {
-            val routed = try { CommandRouter.tryHandle(this@OverlayService, t) } catch (e: Exception) { null }
+            val processed = AliasStore.process(this@OverlayService, t)
+            if (processed.reply != null) {
+                respond(processed.reply)
+                return@launch
+            }
+            val cmd = processed.text
+            val prod = try {
+                ProductivityAssistant.handle(this@OverlayService, cmd)
+            } catch (e: Exception) {
+                CommandRouter.Outcome("⚠ Error: ${e.message ?: e.javaClass.simpleName}", false)
+            }
+            if (prod != null) {
+                try { GraphifyRepository(this@OverlayService).logTask(t, prod.message, "productividad") } catch (e: Exception) {}
+                respond((if (prod.success || prod.message.startsWith("⚠")) "" else "⚠ ") + prod.message)
+                return@launch
+            }
+            val routed = try { CommandRouter.tryHandle(this@OverlayService, cmd) } catch (e: Exception) { null }
             if (routed != null) {
                 try { GraphifyRepository(this@OverlayService).logTask(t, routed.message, "comando") } catch (e: Exception) {}
                 respond((if (routed.success) "" else "⚠ ") + routed.message)
                 return@launch
             }
             val msg = try {
-                MessagingAssistant.handle(this@OverlayService, t)
+                MessagingAssistant.handle(this@OverlayService, cmd)
             } catch (e: Exception) {
                 CommandRouter.Outcome("Error de mensajería: ${e.message ?: e.javaClass.simpleName}", false)
             }
@@ -557,9 +575,9 @@ class OverlayService : Service() {
                 return@launch
             }
             val a11y = AppSettings.isAccessibilityOn(this@OverlayService)
-            val wantsCommand = commandMode || commandRegex.containsMatchIn(t)
+            val wantsCommand = commandMode || commandRegex.containsMatchIn(cmd)
             when {
-                wantsCommand && a11y -> runCommand(t)
+                wantsCommand && a11y -> runCommand(cmd)
                 wantsCommand && !a11y -> respond("⚠ Eso necesita el servicio de accesibilidad. Actívalo en Ajustes → Permisos. (Abrir apps, alarmas, linterna y mensajes funcionan sin él.)")
                 else -> runChat(t)
             }
