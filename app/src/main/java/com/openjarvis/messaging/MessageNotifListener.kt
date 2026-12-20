@@ -102,6 +102,13 @@ class MessageNotifListener : NotificationListenerService() {
             java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
                 .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
 
+        fun isConnected(): Boolean = instance != null
+
+        fun latest(pkgHint: String?): Msg? =
+            recent.filter { it.action != null && it.pkg !in EMAIL_PKGS }
+                .filter { pkgHint == null || it.pkg == pkgHint || (pkgHint == "com.whatsapp" && it.pkg == "com.whatsapp.w4b") }
+                .maxByOrNull { it.time }
+
         fun find(name: String, pkgHint: String?): Msg? {
             val q = norm(name).trim()
             if (q.isEmpty()) return null

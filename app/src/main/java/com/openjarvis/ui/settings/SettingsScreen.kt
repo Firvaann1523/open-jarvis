@@ -112,32 +112,29 @@ fun SettingsScreen(
     fun loadModels() {
         if (loadingModels) return
         loadingModels = true
-        modelsMsg = ""
+        modelsMsg = "Conectando…"
         val p = selectedProvider
         val u = baseUrl
         val k = apiKey
+        val current = model
         uiScope.launch {
             val r = ModelFetcher.fetch(p, u, k)
+            val list = r.getOrNull() ?: emptyList()
+            if (list.isNotEmpty()) models = list
+            modelsMsg = "Probando qué modelo acepta tu clave…"
+            val res = ModelFetcher.autoSelect(p, u, k, list, current)
             loadingModels = false
-            r.onSuccess { list ->
-                models = list
-                if (list.isEmpty()) {
-                    modelsMsg = "No se encontraron modelos."
-                } else if (model.isBlank() || model == com.openjarvis.settings.AppSettings.defaultModel(p)) {
-                    if (model !in list) {
-                        val best = ModelFetcher.pickDefault(p, list)
-                        model = best
-                        modelsMsg = "✓ Conectado. Modelo elegido automáticamente: $best (${list.size} disponibles)"
+            when (res) {
+                is ModelFetcher.AutoResult.Working -> {
+                    model = res.model
+                    modelsMsg = if (res.model == current) {
+                        "✓ Conectado — «${res.model}» funciona con tu clave" + if (list.isNotEmpty()) " (${list.size} modelos)" else ""
                     } else {
-                        modelsMsg = "✓ Conectado — ${list.size} modelos disponibles"
+                        "✓ Conectado. Tu clave puede usar «${res.model}», lo elegí automáticamente" +
+                            (if (current.isNotBlank()) " (antes: «$current»)" else "")
                     }
-                } else if (model !in list) {
-                    modelsMsg = "✓ Conectado. Tu modelo «$model» no aparece en la lista, pero se usará igual. Puedes elegir otro abajo."
-                } else {
-                    modelsMsg = "✓ Conectado — ${list.size} modelos disponibles"
                 }
-            }.onFailure {
-                modelsMsg = "No se pudo cargar la lista: ${it.message?.take(120)}"
+                is ModelFetcher.AutoResult.Failed -> modelsMsg = "⚠ ${res.message}"
             }
         }
     }
@@ -742,6 +739,28 @@ fun SettingsScreen(
                     granted = callOn,
                     onClick = { callLauncher.launch(android.Manifest.permission.CALL_PHONE) }
                 )
+                
+                Spacer(modifier = Modifier.height(10.dp))
+                
+                Text(
+                    "Mensajes capturados: ${com.openjarvis.messaging.MessageNotifListener.recent.size} · servicio de notificaciones " +
+                        (if (com.openjarvis.messaging.MessageNotifListener.isConnected()) "conectado" else "desconectado"),
+                    color = VoidColor.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Text(
+                    "Si «Accesibilidad» o «Acceso a notificaciones» aparecen en gris (pasa con apps instaladas fuera de Play Store): abre la info de la app, toca ⋮ arriba a la derecha y elige «Permitir ajustes restringidos». Luego vuelve y actívalos.",
+                    color = VoidColor.TextSecondary,
+                    fontSize = 11.sp
+                )
+                TextButton(onClick = {
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:${ctx.packageName}")
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Text("Abrir info de la app", color = VoidColor.Cyan) }
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 

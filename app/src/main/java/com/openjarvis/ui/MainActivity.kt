@@ -55,6 +55,20 @@ class MainActivity : ComponentActivity() {
         }
     }
     
+    override fun onResume() {
+        super.onResume()
+        try {
+            if (com.openjarvis.messaging.MessageNotifListener.isEnabled(this) &&
+                com.openjarvis.messaging.MessageNotifListener.instance == null
+            ) {
+                android.service.notification.NotificationListenerService.requestRebind(
+                    android.content.ComponentName(this, com.openjarvis.messaging.MessageNotifListener::class.java)
+                )
+            }
+        } catch (e: Exception) {
+        }
+    }
+
     private fun isAccessibilityServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
